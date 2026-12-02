@@ -4619,6 +4619,18 @@ async function lvrCargar(){
     // 2) Pedido/carrito (si no hay uno activo)
     let carritoId;
     if(!currentPedidoActivo){
+      // ¿Otra persona ya le abrió pedido a esta clienta (desde otro celular)? → usar ese
+      try{
+        const yaAbierto=await dbGet(`pedidos?cliente_id=eq.${currentLiveClient.id}&estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&order=creado_en.desc&limit=1`);
+        if(yaAbierto.length){
+          currentPedidoActivo=yaAbierto[0]; currentCarritoId=yaAbierto[0].id;
+          const prev=await dbGet(`carrito_items?carrito_id=eq.${yaAbierto[0].carrito_id}&estado_bolsa=neq.eliminado&select=*,prendas(nombre)`);
+          liveCart=prev.map(it=>({id:it.id,prenda_id:it.prenda_id,nombre:it.prendas?.nombre||'Prenda',talla:it.talla,color:it.color||'',precio:it.precio_unitario,estado_pago:it.estado_pago,estado_bolsa:it.estado_bolsa,preventa:!!it.preventa}));
+          toast('⚠️ '+(currentLiveClient.nombre||'La clienta')+' ya tenía un pedido abierto ('+(yaAbierto[0].numero||'sin número')+') — se agregó ahí');
+        }
+      }catch(e){ console.warn('busca pedido abierto',e.message); }
+    }
+    if(!currentPedidoActivo){
       const carritoRows=await dbPost('carritos',{cliente_id:currentLiveClient.id,estado:'abierto',total:0});
       const carrito=Array.isArray(carritoRows)?carritoRows[0]:carritoRows;
       carritoId=carrito.id;
@@ -4650,8 +4662,12 @@ async function lvrCargar(){
       catch(e){ console.warn('stock combo',e.message); fallosStock.push(key); }
     }
     if(fallosStock.length) toast('⚠️ Se registró la venta pero no se pudo descontar stock de '+fallosStock.length+' prenda(s) — avísame');
-    // 5) Recalcular total del pedido
-    const nuevoSubtotal=liveCart.reduce((a,i)=>a+i.precio,0);
+    // 5) Recalcular total del pedido (con lo que hay en la base: otro celular pudo agregar prendas)
+    let nuevoSubtotal=liveCart.reduce((a,i)=>a+i.precio,0);
+    try{
+      const todos=await dbGet(`carrito_items?carrito_id=eq.${carritoId}&estado_bolsa=neq.eliminado&select=precio_unitario`);
+      if(Array.isArray(todos)&&todos.length) nuevoSubtotal=todos.reduce((a,x)=>a+(x.precio_unitario||0),0);
+    }catch(e){ console.warn('subtotal',e.message); }
     const nuevoTotal=nuevoSubtotal+(currentPedidoActivo.costo_envio||0);
     const patchPedido={subtotal:nuevoSubtotal,total:nuevoTotal};
     if(['pago_completo','empaquetado'].includes(currentPedidoActivo.estado)&&(currentPedidoActivo.monto_pagado||0)<nuevoTotal){
