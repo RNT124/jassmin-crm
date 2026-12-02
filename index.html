@@ -4596,6 +4596,8 @@ async function lvrCargar(){
   if(!validas.length){ toast('Agrega al menos una prenda'); return; }
   const txtBtn=btn.textContent; btn.disabled=true; btn.textContent='Cargando…';
   try {
+    // 0) Stock real de la base (otro celular pudo vender desde que se abrió el catálogo)
+    try{ await refrescarStockPrendas(validas.map(r=>r.prendaId)); }catch(e){ console.warn('refresco stock',e.message); }
     // 1) Plan de stock (normal vs pre-venta)
     const libre={}; const plan=[]; let hayPre=false;
     validas.forEach(r=>{
@@ -4638,20 +4640,16 @@ async function lvrCargar(){
       liveCart.push({id:it.id,prenda_id:it.prenda_id,nombre:p?p.nombre:'Prenda',talla:it.talla,color:it.color||'',precio:it.precio_unitario,estado_pago:'pendiente',estado_bolsa:'sin_agregar',preventa:!!it.preventa});
     });
     // 4) Descontar stock (puede quedar negativo → lo resuelve una Compra)
-    const porCombo={}, porPrenda={};
-    plan.forEach(x=>{ porCombo[x.key]=(porCombo[x.key]||0)+x.r.cant; porPrenda[x.p.id]=(porPrenda[x.p.id]||0)+x.r.cant; });
+    //    La resta la hace la base (ajustar_stock): talla/color + total del modelo en un solo paso
+    const porCombo={};
+    plan.forEach(x=>{ porCombo[x.key]=(porCombo[x.key]||0)+x.r.cant; });
+    const fallosStock=[];
     for(const key of Object.keys(porCombo)){
       const [pid,talla,color]=key.split('|');
-      const row=(DB.stockRows||[]).find(s=>s.prenda_id===pid&&s.talla===talla&&(s.color||'')===color);
-      if(!row) continue;
-      const nuevo=(row.cantidad||0)-porCombo[key];
-      try{ await dbPatch(`prenda_stock?prenda_id=eq.${pid}&talla=eq.${encodeURIComponent(talla)}&color=eq.${encodeURIComponent(color)}`,{cantidad:nuevo}); row.cantidad=nuevo; }catch(e){ console.warn('stock combo',e.message); }
+      try{ await ajustarStock(pid,talla,color,-porCombo[key],'venta live — '+(currentLiveClient.nombre||'')); }
+      catch(e){ console.warn('stock combo',e.message); fallosStock.push(key); }
     }
-    for(const pid of Object.keys(porPrenda)){
-      const p=DB.prendas.find(x=>x.id===pid); if(!p) continue;
-      const nuevo=(p.stock||0)-porPrenda[pid];
-      try{ await dbPatch(`prendas?id=eq.${pid}`,{stock:nuevo}); p.stock=nuevo; }catch(e){ console.warn('stock prenda',e.message); }
-    }
+    if(fallosStock.length) toast('⚠️ Se registró la venta pero no se pudo descontar stock de '+fallosStock.length+' prenda(s) — avísame');
     // 5) Recalcular total del pedido
     const nuevoSubtotal=liveCart.reduce((a,i)=>a+i.precio,0);
     const nuevoTotal=nuevoSubtotal+(currentPedidoActivo.costo_envio||0);
@@ -4797,25 +4795,45 @@ async function toggleBolsaCarritoItem(itemId, el){
   } catch(e){ toast('Error: '+e.message); }
 }
 
+// Suma/resta stock DENTRO de la base (función ajustar_stock): la base hace "cantidad = cantidad + delta",
+// así dos celulares a la vez no se pisan. Ajusta la talla/color (si existe) y el total del modelo,
+// deja anotado motivo y usuario en stock_movimientos, y actualiza la memoria de la pantalla.
+async function ajustarStock(prendaId, talla, color, delta, motivo){
+  if(!prendaId || !delta) return null;
+  const conTalla = talla!==undefined && talla!==null && talla!=='';
+  const r = await supaFetch('rpc/ajustar_stock','POST',JSON.stringify({
+    p_prenda:prendaId, p_talla:conTalla?talla:null, p_color:color||'', p_delta:delta,
+    p_motivo:motivo||null, p_usuario:(currentUser&&currentUser.nombre)||null
+  }));
+  const res = (Array.isArray(r)?r[0]:r)||{};
+  if(conTalla && res.cantidad!==null && res.cantidad!==undefined){
+    const loc=(DB.stockRows||[]).find(s=>s.prenda_id===prendaId&&s.talla===talla&&(s.color||'')===(color||''));
+    if(loc) loc.cantidad=res.cantidad;
+    else if(DB.stockRows) DB.stockRows.push({prenda_id:prendaId,talla,color:color||'',cantidad:res.cantidad});
+  }
+  if(res.stock!==null && res.stock!==undefined){
+    const p=(DB.prendas||[]).find(x=>x.id===prendaId); if(p) p.stock=res.stock;
+  }
+  return res;
+}
+
+// Relee de la base el stock real de estas prendas y refresca la memoria de la pantalla
+async function refrescarStockPrendas(ids){
+  ids=[...new Set(ids)].filter(Boolean); if(!ids.length) return;
+  const lista=ids.join(',');
+  const [rows, prs] = await Promise.all([
+    dbGet(`prenda_stock?prenda_id=in.(${lista})&select=prenda_id,talla,color,cantidad&limit=5000`),
+    dbGet(`prendas?id=in.(${lista})&select=id,stock`)
+  ]);
+  DB.stockRows=(DB.stockRows||[]).filter(s=>!ids.includes(s.prenda_id)).concat(rows||[]);
+  (prs||[]).forEach(x=>{ const p=(DB.prendas||[]).find(y=>y.id===x.id); if(p) p.stock=x.stock; });
+}
+
 // Devuelve 1 unidad al stock: de la talla/color exactos y del total del modelo (best-effort)
-async function devolverStockItem(prendaId, talla, color){
+async function devolverStockItem(prendaId, talla, color, motivo){
   if(!prendaId) return;
-  try {
-    if(talla!==undefined && talla!==null && talla!==''){
-      const q=`prenda_stock?prenda_id=eq.${prendaId}&talla=eq.${encodeURIComponent(talla)}&color=eq.${encodeURIComponent(color||'')}`;
-      const rows=await dbGet(q+'&select=cantidad');
-      if(rows.length){
-        await dbPatch(q,{cantidad:(rows[0].cantidad||0)+1});
-        const loc=(DB.stockRows||[]).find(s=>s.prenda_id===prendaId&&s.talla===talla&&(s.color||'')===(color||''));
-        if(loc) loc.cantidad=(rows[0].cantidad||0)+1;
-      }
-    }
-    const rows=await dbGet(`prendas?id=eq.${prendaId}&select=stock`);
-    if(rows.length){
-      await dbPatch(`prendas?id=eq.${prendaId}`,{stock:(rows[0].stock||0)+1});
-      const p=(DB.prendas||[]).find(x=>x.id===prendaId); if(p) p.stock=(rows[0].stock||0)+1;
-    }
-  } catch(e){ console.warn('No se pudo devolver stock:', e.message); }
+  try { await ajustarStock(prendaId, talla, color, +1, motivo||'quitada del carrito/pedido'); }
+  catch(e){ console.warn('No se pudo devolver stock:', e.message); }
 }
 
 async function editarPrecioItem(itemId, actual, pedidoId){
