@@ -931,6 +931,11 @@ td.empty-state{padding:20px;text-align:center}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M2 12h20"/><circle cx="12" cy="12" r="3"/></svg>
       Cortes de pago
     </div>
+    <div class="sb-item" id="sb-porconfirmar" onclick="nav('porconfirmar',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      Compras por confirmar
+      <span id="badge-porconfirmar" style="margin-left:auto;background:var(--pink);color:#fff;font-size:10px;padding:1px 7px;border-radius:20px;display:none">0</span>
+    </div>
     <div class="sb-item" id="sb-item-asistencia" onclick="nav('asistencia',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>
       Control de Asistencia
@@ -1554,6 +1559,24 @@ td.empty-state{padding:20px;text-align:center}
       </div>
 
       <!-- ── DESPACHO DEL DÍA ── -->
+      <div id="pg-porconfirmar" class="page">
+        <div class="card" style="margin-bottom:12px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px">Compras armadas desde WhatsApp</div>
+          <div class="text-hint" style="font-size:12px;line-height:1.6">Cada tarjeta sale del último <strong>resumen de pedido</strong> del chat y de la <strong>captura de Yape</strong> de la clienta, cruzada con tus Yapes recibidos. Nada entra al sistema hasta que le das <strong>Confirmar</strong>: ahí se agregan las prendas a su pedido (con stock y pre-venta, igual que en Registro live) y se valida el pago (igual que en Cortes de pago).</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px">
+          <div class="tabs" id="cpc-tabs" style="margin:0;border:none">
+            <div class="tab active" data-f="pendiente" onclick="cpcFiltrar('pendiente')">Pendientes</div>
+            <div class="tab" data-f="validado" onclick="cpcFiltrar('validado')">✅ Validados</div>
+            <div class="tab" data-f="revisar" onclick="cpcFiltrar('revisar')">⚠️ Revisar</div>
+            <div class="tab" data-f="confirmada" onclick="cpcFiltrar('confirmada')">📦 Confirmadas</div>
+            <div class="tab" data-f="rechazada" onclick="cpcFiltrar('rechazada')">✕ Rechazadas</div>
+          </div>
+          <button class="btn btn-sm btn-primary" id="cpc-btn-todas" style="display:none" onclick="cpcConfirmarTodas()">✅ Confirmar todas las validadas</button>
+        </div>
+        <div id="cpc-resumen" style="font-size:12.5px;margin-bottom:8px"></div>
+        <div id="cpc-lista"></div>
+      </div>
       <div id="pg-boletas" class="page">
         <div class="tabs" id="sh-tabs" style="margin-bottom:12px">
           <div class="tab active" data-t="subir" onclick="shTab('subir')">📸 Subir boletas</div>
@@ -1972,6 +1995,31 @@ td.empty-state{padding:20px;text-align:center}
 </div>
 
 <!-- Modal: validar pago agrupado por clienta -->
+<div class="modal-overlay" id="modal-cpc-editar">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-title">Editar compra</div>
+    <div class="grid-2" style="gap:8px">
+      <div class="form-row"><label class="form-label">Nombre clienta</label><input type="text" id="cpce-nombre"></div>
+      <div class="form-row"><label class="form-label">Teléfono</label><input type="text" id="cpce-tel"></div>
+    </div>
+    <div class="form-label" style="margin-top:4px">Prendas</div>
+    <div id="cpce-items"></div>
+    <button class="btn btn-xs" style="margin:6px 0 12px" onclick="cpceAgregarItem()">+ Agregar prenda</button>
+    <div class="grid-2" style="gap:8px">
+      <div class="form-row"><label class="form-label">Monto del Yape (S/)</label><input type="number" step="0.01" id="cpce-monto"></div>
+      <div class="form-row"><label class="form-label">N.º de operación</label><input type="text" id="cpce-op"></div>
+    </div>
+    <div class="form-row"><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;cursor:pointer"><input type="checkbox" id="cpce-envio" style="width:auto;margin:0;flex-shrink:0"> El Yape incluye el envío (pagado por adelantado)</label></div>
+    <div class="form-row"><label class="form-label">Nota</label><input type="text" id="cpce-nota"></div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('modal-cpc-editar')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="cpceGuardar()">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-cpc-foto" onclick="closeModal('modal-cpc-foto')">
+  <div class="modal" style="max-width:480px;padding:10px"><img id="cpc-foto-img" style="width:100%;border-radius:8px" alt="Captura de Yape"></div>
+</div>
 <div class="modal-overlay" id="modal-pago-cliente">
   <div class="modal">
     <div class="modal-title" id="mpcli-title">Validar pago</div>
@@ -2398,6 +2446,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-catalogo').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-stock').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-config').style.display='none';
+  if(currentUser.rol!=='admin') document.getElementById('sb-porconfirmar').style.display='none';
   if(currentUser.rol!=='admin' && currentUser.key!=='micaela') document.getElementById('sb-item-brasil').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-admin-section').style.display='none';
   if(currentUser.rol==='trabajador') document.getElementById('sb-item-dashboard').style.display='none';
@@ -2442,7 +2491,7 @@ function nav(page, el){
   document.getElementById('pg-'+page).classList.add('active');
   if(el) el.classList.add('active');
   toggleSidebarMobile(false); // cerrar el menú en celular al navegar
-  const titles={empaquetado:'Empaquetado',dashboard:'Dashboard',live:'Registro — live',carritos:'Carritos abiertos',cortes:'Cortes de pago',pedidos:'Pedidos',clientes:'Clientas',catalogo:'Catálogo',stock:'Stock',urgentes:'Solicitudes urgentes',compras:'Compras y Gastos',config:'Configuración',despacho:'Despacho',asistencia:'Control de Asistencia',inventario:'Inventario',brasil:'Brasil',boletas:'Boletas Shalom'};
+  const titles={empaquetado:'Empaquetado',dashboard:'Dashboard',live:'Registro — live',carritos:'Carritos abiertos',cortes:'Cortes de pago',pedidos:'Pedidos',clientes:'Clientas',catalogo:'Catálogo',stock:'Stock',urgentes:'Solicitudes urgentes',compras:'Compras y Gastos',config:'Configuración',despacho:'Despacho',asistencia:'Control de Asistencia',inventario:'Inventario',brasil:'Brasil',boletas:'Boletas Shalom',porconfirmar:'Compras por confirmar'};
   const subtitles={
     dashboard:'Resumen de tu negocio, hoy',
     live:'Busca a tu clienta y agrega las prendas que va llevando',
@@ -2460,7 +2509,8 @@ function nav(page, el){
     asistencia: esTrabajador() ? 'Marca tu entrada y salida del día' : 'Historial de asistencia y cálculo de pago de tus trabajadoras',
     inventario:'Cuenta tu mercadería física y compárala contra el sistema',
     brasil:'Ventas y compras hechas en Brasil — separadas del negocio normal',
-    boletas:'Sube las fotos de las boletas, registra los envíos y avisa a cada clienta'
+    boletas:'Sube las fotos de las boletas, registra los envíos y avisa a cada clienta',
+    porconfirmar:'Compras armadas desde WhatsApp — revisa y confirma'
   };
   document.getElementById('tb-title').textContent=titles[page]||page;
   document.getElementById('tb-subtitle').textContent=subtitles[page]||'';
@@ -2478,6 +2528,324 @@ function nav(page, el){
   if(page==='inventario') loadInventarioHistorial();
   if(page==='brasil') brTab(brTabActual);
   if(page==='boletas') shInit();
+  if(page==='porconfirmar') loadPorConfirmar();
+}
+
+// ═══════════════════════════ COMPRAS POR CONFIRMAR ═══════════════════════════
+// Bandeja de compras armadas por Claude desde WhatsApp (último "resumen de pedido" + captura de Yape).
+// Al confirmar se usan las MISMAS funciones del sistema: lvrCargar (Registro live: stock, pre-venta,
+// pedido abierto) y confirmarPagoCliente (Cortes de pago: reparte el pago entre sus prendas pendientes).
+let cpcData = [];
+let cpcFiltro = 'pendiente';
+let cpcEditId = null;
+let cpcEditItems = [];
+let cpcOcupado = false;
+const cpcEsc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const cpcSoles = n => 'S/ '+(Math.round((Number(n)||0)*100)/100).toFixed(2).replace(/\.00$/,'');
+const cpcTel = t => String(t||'').replace(/\D/g,'').replace(/^51(?=\d{9}$)/,'');
+
+function cpcTotalItems(items){ return (items||[]).reduce((a,it)=>a+(Number(it.precio)||0)*(Number(it.cant)||1),0); }
+function cpcPrenda(id){ return (DB.prendas||[]).find(p=>p.id===id); }
+// Qué le falta a una compra para poder confirmarse (vacío = lista)
+function cpcProblemas(c){
+  const pr=[];
+  if(!cpcTel(c.telefono)) pr.push('Falta el teléfono de la clienta');
+  if(!(c.items||[]).length) pr.push('No tiene prendas');
+  (c.items||[]).forEach(it=>{
+    const p=cpcPrenda(it.prenda_id);
+    if(!p){ pr.push('"'+(it.texto||it.prenda_nombre||'prenda')+'" no está en el catálogo'); return; }
+    if(!it.talla) pr.push(p.nombre+': falta la talla');
+    const pideColor=lvrColoresDe({prendaId:p.id,talla:it.talla,color:''}).length>0;
+    if(pideColor && !it.color) pr.push(p.nombre+': falta el color');
+  });
+  const tot=cpcTotalItems(c.items);
+  const yape=Number(c.yape_monto)||0;
+  if(!yape) pr.push('Falta el monto del Yape');
+  else if(yape>tot && !c.envio_pagado) pr.push('El Yape ('+cpcSoles(yape)+') es mayor que las prendas ('+cpcSoles(tot)+') y no dice que incluye envío');
+  return pr;
+}
+function cpcEsValidado(c){ return c.estado==='pendiente' && c.validacion==='validado' && !cpcProblemas(c).length; }
+
+async function cpcActualizarBadge(){
+  try{
+    const r=await dbGet('compras_por_confirmar?estado=eq.pendiente&select=id');
+    const b=document.getElementById('badge-porconfirmar'); if(!b) return;
+    b.textContent=r.length; b.style.display=r.length?'inline-block':'none';
+  }catch(e){ /* tabla aún no creada */ }
+}
+
+async function loadPorConfirmar(){
+  const box=document.getElementById('cpc-lista'); if(!box) return;
+  box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
+  try{
+    if(!(DB.prendas||[]).length) await loadCatalogoLive();
+    cpcData=await dbGet('compras_por_confirmar?select=*&order=creado_en.asc&limit=500');
+    cpcRender();
+    cpcActualizarBadge();
+  }catch(e){
+    box.innerHTML=`<div class="card" style="color:var(--red);font-size:12.5px">No se pudo cargar la bandeja. ¿Ya corriste <strong>migracion_compras_por_confirmar.sql</strong> en Supabase?<br><span class="text-hint">${cpcEsc(e.message)}</span></div>`;
+  }
+}
+function cpcFiltrar(f){
+  cpcFiltro=f;
+  document.querySelectorAll('#cpc-tabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.f===f));
+  cpcRender();
+}
+function cpcRender(){
+  const box=document.getElementById('cpc-lista');
+  const pend=cpcData.filter(c=>c.estado==='pendiente');
+  const val=pend.filter(cpcEsValidado);
+  let lista;
+  if(cpcFiltro==='pendiente') lista=pend;
+  else if(cpcFiltro==='validado') lista=val;
+  else if(cpcFiltro==='revisar') lista=pend.filter(c=>!cpcEsValidado(c));
+  else lista=cpcData.filter(c=>c.estado===cpcFiltro).slice().reverse();
+  document.getElementById('cpc-resumen').innerHTML=`<strong>${pend.length}</strong> pendiente${pend.length!==1?'s':''} · <span style="color:var(--green)">${val.length} listas para confirmar</span> · <span style="color:var(--amber-dark)">${pend.length-val.length} para revisar</span>`;
+  const bt=document.getElementById('cpc-btn-todas');
+  bt.style.display=val.length&&['pendiente','validado'].includes(cpcFiltro)?'inline-block':'none';
+  bt.textContent=`✅ Confirmar las ${val.length} validadas`;
+  box.innerHTML=lista.length?lista.map(cpcCardHtml).join(''):'<div class="text-hint text-sm" style="padding:20px">No hay compras aquí.</div>';
+}
+function cpcValBadge(c){
+  if(c.validacion==='validado') return '<span class="badge badge-ok">✅ Yape validado</span>';
+  if(c.validacion==='no_encontrado') return '<span class="badge badge-danger">⚠️ No aparece en tus Yapes recibidos</span>';
+  return '<span class="badge badge-warn">❓ Dudoso</span>';
+}
+function cpcCardHtml(c){
+  const tot=cpcTotalItems(c.items);
+  const yape=Number(c.yape_monto)||0;
+  const probs=c.estado==='pendiente'?cpcProblemas(c):[];
+  const filas=(c.items||[]).map(it=>{
+    const p=cpcPrenda(it.prenda_id);
+    const desc=p && Number(it.precio)!==Number(p.precio);
+    return `<tr>
+      <td>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}</td>
+      <td>${it.talla?cpcEsc(it.talla):'<span style="color:var(--red)">—</span>'}</td>
+      <td>${cpcEsc(it.color||'')}</td>
+      <td style="text-align:center">${Number(it.cant)||1}</td>
+      <td style="text-align:right;white-space:nowrap">${cpcSoles(it.precio)}${desc?`<div><span class="badge badge-pink" style="font-size:9.5px">descuento · normal ${cpcSoles(p.precio)}</span></div>`:''}</td>
+    </tr>`;
+  }).join('');
+  let pagoTxt='';
+  if(yape){
+    if(Math.abs(yape-tot)<0.01) pagoTxt='<span style="color:var(--green)">Pago completo</span>';
+    else if(yape<tot) pagoTxt=`<span style="color:var(--amber-dark)">Pago parcial — falta ${cpcSoles(tot-yape)}</span>`;
+    else pagoTxt=c.envio_pagado?`<span style="color:var(--green)">Incluye envío ${cpcSoles(yape-tot)}</span>`:`<span style="color:var(--red)">Sobra ${cpcSoles(yape-tot)}</span>`;
+  }
+  const foto=c.yape_captura_url?`<img src="${cpcEsc(c.yape_captura_url)}" style="width:96px;max-height:180px;object-fit:cover;border-radius:8px;cursor:zoom-in;border:1px solid var(--border)" onclick="cpcVerFoto('${cpcEsc(c.yape_captura_url)}')" alt="Yape">`:'<div class="text-hint" style="width:96px;font-size:11px;text-align:center;padding-top:20px">Sin captura</div>';
+  let pie='';
+  if(c.estado==='pendiente'){
+    pie=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn btn-sm btn-primary" onclick="cpcConfirmar('${c.id}')" ${probs.length?'disabled style="opacity:.45;cursor:not-allowed" title="Corrige lo marcado primero"':''}>✓ Confirmar</button>
+      <button class="btn btn-sm" onclick="cpcEditar('${c.id}')">✏️ Editar</button>
+      <button class="btn btn-sm" style="color:var(--red)" onclick="cpcRechazar('${c.id}')">✕ Rechazar</button>
+    </div>`;
+  } else if(c.estado==='confirmada'){
+    pie=`<div class="text-hint" style="font-size:11.5px;margin-top:8px">📦 Confirmada por ${cpcEsc(c.resuelto_por||'')} · ${c.resuelto_en?empFmtFecha(c.resuelto_en):''}${c.pedido_id?` · <a href="#" onclick="openPedidoModal('${c.pedido_id}');return false">ver pedido</a>`:''}</div>`;
+  } else {
+    pie=`<div class="text-hint" style="font-size:11.5px;margin-top:8px">✕ Rechazada por ${cpcEsc(c.resuelto_por||'')}${c.motivo_rechazo?' — '+cpcEsc(c.motivo_rechazo):''}</div>`;
+  }
+  return `<div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start">
+    ${foto}
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start">
+        <div><div class="font-500">${cpcEsc(c.cliente_nombre||c.chat_nombre||'Sin nombre')}</div>
+          <div class="text-hint" style="font-size:11.5px">${cpcEsc(c.telefono||'sin teléfono')}${c.chat_nombre&&c.chat_nombre!==c.cliente_nombre?' · chat: '+cpcEsc(c.chat_nombre):''} · ${cpcEsc(c.creado_por||'')}${c.lote?' · lote '+cpcEsc(c.lote):''}</div></div>
+        ${cpcValBadge(c)}
+      </div>
+      <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:8px"><thead><tr><th style="text-align:left">Prenda</th><th>Talla</th><th>Color</th><th>Cant.</th><th style="text-align:right">Precio</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12.5px;background:var(--gray-light);border-radius:8px;padding:8px 10px">
+        <div>Prendas: <strong>${cpcSoles(tot)}</strong></div>
+        <div>Yape: <strong>${yape?cpcSoles(yape):'—'}</strong>${c.yape_operacion?' · op. '+cpcEsc(c.yape_operacion):''}${c.yape_fecha?' · '+cpcEsc(c.yape_fecha):''}${c.yape_pagador?' · '+cpcEsc(c.yape_pagador):''}</div>
+        <div>${pagoTxt}</div>
+      </div>
+      ${c.validacion_nota?`<div class="text-hint" style="font-size:11.5px;margin-top:6px">🔎 ${cpcEsc(c.validacion_nota)}</div>`:''}
+      ${c.notas?`<div class="text-hint" style="font-size:11.5px;margin-top:4px">📝 ${cpcEsc(c.notas)}</div>`:''}
+      ${probs.length?`<div style="color:var(--red);font-size:11.5px;margin-top:6px">${probs.map(x=>'• '+cpcEsc(x)).join('<br>')}</div>`:''}
+      ${pie}
+    </div>
+  </div>`;
+}
+function cpcVerFoto(url){ document.getElementById('cpc-foto-img').src=url; document.getElementById('modal-cpc-foto').classList.add('open'); }
+
+// ───────── Editar ─────────
+function cpcEditar(id){
+  const c=cpcData.find(x=>x.id===id); if(!c) return;
+  cpcEditId=id;
+  cpcEditItems=(c.items||[]).map(it=>({...it, cant:Number(it.cant)||1}));
+  document.getElementById('cpce-nombre').value=c.cliente_nombre||'';
+  document.getElementById('cpce-tel').value=c.telefono||'';
+  document.getElementById('cpce-monto').value=c.yape_monto??'';
+  document.getElementById('cpce-op').value=c.yape_operacion||'';
+  document.getElementById('cpce-envio').checked=!!c.envio_pagado;
+  document.getElementById('cpce-nota').value=c.notas||'';
+  cpceRenderItems();
+  document.getElementById('modal-cpc-editar').classList.add('open');
+}
+function cpceRenderItems(){
+  const opsPrendas=(DB.prendas||[]).map(p=>`<option value="${p.id}">${cpcEsc(p.nombre)}</option>`).join('');
+  document.getElementById('cpce-items').innerHTML=cpcEditItems.map((it,i)=>{
+    const r={prendaId:it.prenda_id||'',talla:it.talla||'',color:it.color||''};
+    const p=cpcPrenda(it.prenda_id);
+    const tallas=p?lvrTallasDe(r):[]; const colores=p?lvrColoresDe(r):[];
+    return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
+      ${it.texto?`<div class="text-hint" style="font-size:11px;margin-bottom:4px">Resumen: "${cpcEsc(it.texto)}"</div>`:''}
+      <div style="display:grid;grid-template-columns:2fr 1fr 1fr 60px 80px 24px;gap:5px;align-items:center">
+        <select onchange="cpceSet(${i},'prenda_id',this.value)"><option value="">— Elegir prenda —</option>${opsPrendas.replace(`value="${it.prenda_id}"`,`value="${it.prenda_id}" selected`)}</select>
+        <select onchange="cpceSet(${i},'talla',this.value)" ${p?'':'disabled'}>${lvrOptHtml(tallas,it.talla||'','Talla')}</select>
+        <select onchange="cpceSet(${i},'color',this.value)" ${p&&colores.length?'':'disabled'}>${colores.length?lvrOptHtml(colores,it.color||'','Color'):'<option value="">Sin color</option>'}</select>
+        <input type="number" min="1" value="${Number(it.cant)||1}" oninput="cpceSet(${i},'cant',this.value)">
+        <input type="number" step="0.01" value="${it.precio??''}" placeholder="Precio" oninput="cpceSet(${i},'precio',this.value)">
+        <button class="btn btn-xs" title="Quitar" onclick="cpceQuitar(${i})">✕</button>
+      </div></div>`;
+  }).join('')||'<div class="text-hint text-sm">Sin prendas</div>';
+}
+function cpceSet(i,campo,val){
+  const it=cpcEditItems[i]; if(!it) return;
+  if(campo==='prenda_id'){
+    it.prenda_id=val||null; it.talla=''; it.color='';
+    const p=cpcPrenda(val); if(p){ it.prenda_nombre=p.nombre; if(it.precio==null||it.precio==='') it.precio=p.precio; }
+    const t=p?lvrTallasDe({prendaId:p.id,talla:'',color:''}):[]; if(t.length===1) it.talla=t[0].v;
+    cpceRenderItems(); return;
+  }
+  if(campo==='cant'){ it.cant=Math.max(1,parseInt(val)||1); return; }
+  if(campo==='precio'){ const n=parseFloat(String(val).replace(',','.')); it.precio=isNaN(n)?null:n; return; }
+  it[campo]=val;
+  if(campo==='talla') cpceRenderItems();
+}
+function cpceAgregarItem(){ cpcEditItems.push({texto:'',prenda_id:null,talla:'',color:'',precio:null,cant:1}); cpceRenderItems(); }
+function cpceQuitar(i){ cpcEditItems.splice(i,1); cpceRenderItems(); }
+async function cpceGuardar(){
+  const c=cpcData.find(x=>x.id===cpcEditId); if(!c) return;
+  const items=cpcEditItems.map(it=>({...it, precio:Number(it.precio)||0, cant:Number(it.cant)||1}));
+  const m=parseFloat(document.getElementById('cpce-monto').value);
+  const patch={
+    cliente_nombre:document.getElementById('cpce-nombre').value.trim(),
+    telefono:cpcTel(document.getElementById('cpce-tel').value),
+    items, total_prendas:cpcTotalItems(items),
+    yape_monto:isNaN(m)?null:m,
+    yape_operacion:document.getElementById('cpce-op').value.trim()||null,
+    envio_pagado:document.getElementById('cpce-envio').checked,
+    notas:document.getElementById('cpce-nota').value.trim()||null
+  };
+  try{
+    await dbPatch(`compras_por_confirmar?id=eq.${c.id}`,patch);
+    Object.assign(c,patch);
+    closeModal('modal-cpc-editar');
+    cpcRender(); toast('✓ Cambios guardados');
+  }catch(e){ toast('Error: '+e.message); }
+}
+
+// ───────── Rechazar ─────────
+async function cpcRechazar(id){
+  const c=cpcData.find(x=>x.id===id); if(!c) return;
+  const motivo=prompt('¿Por qué rechazas la compra de '+(c.cliente_nombre||'esta clienta')+'?\n(ej. Yape falso, no llegó, compra cancelada)','');
+  if(motivo===null) return;
+  try{
+    const patch={estado:'rechazada',motivo_rechazo:motivo.trim()||null,resuelto_por:currentUser?.nombre||'admin',resuelto_en:new Date().toISOString()};
+    await dbPatch(`compras_por_confirmar?id=eq.${id}`,patch);
+    Object.assign(c,patch); cpcRender(); cpcActualizarBadge(); toast('Compra rechazada — no se registró nada');
+  }catch(e){ toast('Error: '+e.message); }
+}
+
+// ───────── Confirmar ─────────
+// Devuelve true si todo salió bien. silencioso=true no pregunta (lo usa "Confirmar todas").
+async function cpcConfirmar(id, silencioso){
+  if(cpcOcupado && !silencioso){ toast('Espera, se está confirmando otra compra'); return false; }
+  const c=cpcData.find(x=>x.id===id); if(!c||c.estado!=='pendiente') return false;
+  const probs=cpcProblemas(c);
+  if(probs.length){ toast('Corrige primero: '+probs[0]); return false; }
+  if(c.validacion!=='validado' && !silencioso){
+    if(!confirm('⚠️ Este Yape NO está validado contra tus Yapes recibidos.\n\n¿Confirmar la compra de '+(c.cliente_nombre||'')+' igual?')) return false;
+  }
+  if(!silencioso) cpcOcupado=true;
+  const quien=currentUser?.nombre||'admin';
+  try{
+    // 0) Que nadie la haya confirmado ya desde otro celular
+    const fresca=await dbGet(`compras_por_confirmar?id=eq.${id}&select=estado`);
+    if(!fresca.length||fresca[0].estado!=='pendiente'){ toast('Esta compra ya fue resuelta por otra persona'); await loadPorConfirmar(); return false; }
+    // 1) Clienta por teléfono (la crea si no existe)
+    const tel=cpcTel(c.telefono);
+    let cli=(await dbGet(`clientes?telefono=eq.${tel}&limit=1`))[0];
+    if(!cli){
+      const rows=await dbPost('clientes',{telefono:tel,nombre:c.cliente_nombre||'Nueva clienta',pedidos_count:0,total_gastado:0});
+      cli=Array.isArray(rows)?rows[0]:rows;
+    } else if((!cli.nombre||cli.nombre==='Nueva clienta') && c.cliente_nombre){
+      await dbPatch(`clientes?id=eq.${cli.id}`,{nombre:c.cliente_nombre}); cli.nombre=c.cliente_nombre;
+    }
+    // 2) Prendas → mismo flujo que Registro live (stock, pre-venta, pedido abierto)
+    if(!(DB.prendas||[]).length) await loadCatalogoLive();
+    await selectLiveClient(cli.id);
+    if(!currentLiveClient||currentLiveClient.id!==cli.id) throw new Error('No se pudo abrir a la clienta');
+    lvrRows=(c.items||[]).map(it=>{
+      const p=cpcPrenda(it.prenda_id);
+      const precio=Number(it.precio);
+      return {k:++lvrSeq,prendaId:it.prenda_id,texto:p?p.nombre:'',talla:it.talla||'',color:it.color||'',cant:Number(it.cant)||1,precio:(p&&precio!==Number(p.precio))?precio:null,err:false,act:0};
+    });
+    await lvrCargar();
+    if(lvrRows.some(r=>r.prendaId)) throw new Error('No se pudieron agregar las prendas (revisa el mensaje anterior)');
+    const pedido=currentPedidoActivo;
+    // 3) Pago → mismo flujo que Cortes de pago (se reparte entre sus prendas pendientes, la más antigua primero)
+    const tot=cpcTotalItems(c.items);
+    const yape=Number(c.yape_monto)||0;
+    const extraEnvio=c.envio_pagado?Math.max(0,yape-tot):0;
+    const aPrendas=yape-extraEnvio;
+    const peds=await dbGet(`pedidos?cliente_id=eq.${cli.id}&estado=neq.cancelado&select=carrito_id`);
+    const carritos=[...new Set(peds.map(p=>p.carrito_id).filter(Boolean))];
+    let itemsCli=[];
+    if(carritos.length) itemsCli=await dbGet(`carrito_items?carrito_id=in.(${carritos.join(',')})&estado_bolsa=neq.eliminado&select=id,carrito_id,precio_unitario,monto_pagado,agregado_en&limit=2000`);
+    if(aPrendas>0){
+      currentCorteCliente={key:tel,nombre:cli.nombre,telefono:tel,items:itemsCli};
+      document.getElementById('mpcli-monto').value=aPrendas.toFixed(2);
+      document.getElementById('mpcli-metodo').value='Yape';
+      document.getElementById('mpcli-nota').value='Bandeja WhatsApp'+(c.yape_operacion?' · op. '+c.yape_operacion:'');
+      await confirmarPagoCliente();
+    }
+    // 4) Envío pagado por adelantado (solo si el chat lo dice)
+    if(c.envio_pagado && pedido){
+      try{
+        await dbPatch(`pedidos?id=eq.${pedido.id}`,{envio_pagado:true});
+        if(extraEnvio>0) await dbPost('pagos',{pedido_id:pedido.id,metodo:'Yape',monto:extraEnvio,estado:'confirmado',confirmado_por:quien});
+      }catch(e){ console.warn('envío pagado',e.message); toast('⚠️ No se pudo marcar el envío como pagado — hazlo desde el pedido'); }
+    }
+    // 5) Historial del pedido + cerrar la compra en la bandeja
+    if(pedido){
+      const est=(await dbGet(`pedidos?id=eq.${pedido.id}&select=estado`))[0]?.estado||pedido.estado;
+      await registrarHistorialPedido(pedido.id,est,est,`Compra de WhatsApp confirmada (armada por ${c.creado_por||'Claude'}${c.lote?', lote '+c.lote:''}) · Yape ${cpcSoles(yape)}${c.yape_operacion?' op. '+c.yape_operacion:''}`);
+    }
+    // Dejar la pantalla de Registro live limpia (se usó por dentro)
+    try{ hideClientCard(); currentLiveClient=null; currentPedidoActivo=null; currentCarritoId=null; liveCart=[]; }catch(e){}
+    const patch={estado:'confirmada',resuelto_por:quien,resuelto_en:new Date().toISOString(),pedido_id:pedido?pedido.id:null};
+    await dbPatch(`compras_por_confirmar?id=eq.${id}`,patch);
+    Object.assign(c,patch);
+    if(!silencioso){ cpcRender(); cpcActualizarBadge(); toast('✓ Compra de '+(cli.nombre||'')+' registrada y pago validado'); }
+    return true;
+  }catch(e){
+    toast('Error confirmando '+(c.cliente_nombre||'')+': '+e.message);
+    if(!silencioso) loadPorConfirmar();
+    return false;
+  }finally{
+    if(!silencioso) cpcOcupado=false;
+  }
+}
+async function cpcConfirmarTodas(){
+  if(cpcOcupado) return;
+  const lista=cpcData.filter(cpcEsValidado);
+  if(!lista.length) return;
+  if(!confirm('Se van a confirmar '+lista.length+' compras con Yape validado:\n\n'+lista.map(c=>'• '+(c.cliente_nombre||c.telefono)+' — '+cpcSoles(c.yape_monto)).join('\n')+'\n\n¿Continuar?')) return;
+  cpcOcupado=true;
+  const bt=document.getElementById('cpc-btn-todas'); bt.disabled=true;
+  let ok=0; const fallos=[];
+  try{
+    for(let i=0;i<lista.length;i++){
+      bt.textContent=`Confirmando ${i+1} de ${lista.length}…`;
+      if(await cpcConfirmar(lista[i].id,true)) ok++; else fallos.push(lista[i].cliente_nombre||lista[i].telefono);
+    }
+  } finally {
+    cpcOcupado=false; bt.disabled=false;
+    await loadPorConfirmar();
+    toast(`✓ ${ok} confirmada${ok!==1?'s':''}`+(fallos.length?` — ${fallos.length} con error: ${fallos.join(', ')}`:''));
+  }
 }
 
 // ═══════════════════════════ EMPAQUETADO ═══════════════════════════
@@ -2646,6 +3014,7 @@ async function initApp(){
   // Carga en paralelo solo lo esencial — dashboard y catálogo para el live
   const tareas=[loadCatalogoLive(), loadStock()];
   if(currentUser.rol!=='trabajador') tareas.push(loadDashboard());
+  if(currentUser.rol==='admin') cpcActualizarBadge();
   Promise.all(tareas);
 }
 

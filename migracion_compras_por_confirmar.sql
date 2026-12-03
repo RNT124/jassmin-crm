@@ -1,0 +1,33 @@
+-- Bandeja "Compras por confirmar": compras armadas por Claude desde WhatsApp
+-- (último "resumen de pedido" + captura de Yape), que el equipo confirma en el CRM.
+create table if not exists compras_por_confirmar (
+  id uuid primary key default gen_random_uuid(),
+  creado_en timestamptz default now(),
+  lote text,
+  creado_por text default 'Claude',
+  chat_nombre text,
+  cliente_nombre text,
+  telefono text,
+  items jsonb default '[]'::jsonb,   -- [{texto, prenda_id, prenda_nombre, talla, color, precio, cant}]
+  resumen_texto text,                -- el "resumen de pedido" tal cual
+  total_prendas numeric default 0,
+  yape_monto numeric,
+  yape_operacion text,
+  yape_fecha text,
+  yape_pagador text,
+  yape_captura_url text,
+  validacion text default 'dudoso',  -- validado | no_encontrado | dudoso
+  validacion_nota text,
+  envio_pagado boolean default false,
+  notas text,
+  estado text default 'pendiente',   -- pendiente | confirmada | rechazada
+  resuelto_por text,
+  resuelto_en timestamptz,
+  motivo_rechazo text,
+  pedido_id uuid
+);
+alter table compras_por_confirmar disable row level security;
+
+-- Fotos de las capturas de Yape
+insert into storage.buckets (id, name, public) values ('yapes','yapes',true) on conflict do nothing;
+create policy "yapes_anon" on storage.objects for all to anon using (bucket_id='yapes') with check (bucket_id='yapes');
