@@ -3115,9 +3115,13 @@ async function regPagado(id){
       const nuevo=(Number(it.monto_pagado)||0)+pone;
       cambios.push({id:it.id,monto_pagado:Math.round(nuevo*100)/100,estado_pago:nuevo>=(Number(it.precio_unitario)||0)-0.009?'confirmado':'parcial'});
     }
-    await Promise.all(cambios.map(c=>dbPatch(`carrito_items?id=eq.${c.id}`,{monto_pagado:c.monto_pagado,estado_pago:c.estado_pago})));
     const aplicado=Math.round((Math.min(monto,saldo)-resto)*100)/100;
-    await dbPost('pagos',{pedido_id:v.pedido.id,metodo:'Regularización'+(r.pago_medio?' ('+r.pago_medio+')':''),monto:aplicado,estado:'confirmado',confirmado_por:quien,pagado_en:fecha});
+    // La tabla pagos solo acepta Yape / Plin / Transferencia
+    const med=(r.pago_medio||'').toLowerCase();
+    const metodo=/plin/.test(med)?'Plin':(/transfer|interbank|bcp|bbva|tarjeta|culqi/.test(med)?'Transferencia':'Yape');
+    // Primero el pago (si falla, no se toca ninguna prenda)
+    await dbPost('pagos',{pedido_id:v.pedido.id,metodo,monto:aplicado,estado:'confirmado',confirmado_por:quien+' · regularización',pagado_en:fecha});
+    await Promise.all(cambios.map(c=>dbPatch(`carrito_items?id=eq.${c.id}`,{monto_pagado:c.monto_pagado,estado_pago:c.estado_pago})));
     // Totales del pedido
     const its2=await dbGet(`carrito_items?carrito_id=eq.${v.pedido.carrito_id}&estado_bolsa=neq.eliminado&select=precio_unitario,monto_pagado`);
     const pagadoTot=its2.reduce((a,x)=>a+(Number(x.monto_pagado)||0),0);
