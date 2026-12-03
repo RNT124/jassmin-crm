@@ -2590,6 +2590,7 @@ function cpcProblemas(c){
   const pr=[];
   if(!cpcTel(c.telefono)) pr.push('Falta el teléfono de la clienta');
   if(!(c.items||[]).length) pr.push('No tiene prendas');
+  (c.items||[]).forEach(it=>{ if(it.sugerido&&it.prenda_id) pr.push('Confirma la prenda sugerida: '+(cpcPrenda(it.prenda_id)?.nombre||'')+' '+[it.talla,it.color].filter(Boolean).join(' / ')); });
   (c.items||[]).forEach(it=>{
     const p=cpcPrenda(it.prenda_id);
     if(!p){ pr.push('"'+(it.texto||it.prenda_nombre||'prenda')+'" no está en el catálogo'); return; }
@@ -2658,18 +2659,29 @@ function cpcCardHtml(c){
   const tot=pend?d.deuda:cpcTotalItems(c.items);
   const yape=Number(c.yape_monto)||0;
   const probs=pend?cpcProblemas(c):[];
-  const filas=d.rows.map(({it,ya,falta})=>{
+  const filas=d.rows.map(({it,ya,falta},idx)=>{
     const p=cpcPrenda(it.prenda_id);
+    const sug=pend&&it.sugerido&&p;
+    const cajaSug=sug?`<div style="margin-top:5px;padding:6px 8px;background:#fff8e6;border:1px solid #f3d27a;border-radius:7px;font-size:11.5px;line-height:1.45">
+        <div>🤔 <strong>Preseleccioné:</strong> ${cpcEsc(p.nombre)} · ${cpcEsc(it.talla||'—')}${it.color?' · '+cpcEsc(it.color):''}</div>
+        ${it.motivo?`<div class="text-hint" style="font-size:11px">${cpcEsc(it.motivo)}</div>`:''}
+        <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
+          <button class="btn btn-xs" style="background:var(--green);color:#fff;border-color:transparent" onclick="cpcConfirmarSugerencia('${c.id}',${idx})">✓ ${cpcEsc(it.boton||'Confirmar prenda')}</button>
+          <button class="btn btn-xs" onclick="cpcEditar('${c.id}')">✏️ Cambiar</button>
+        </div></div>`:'';
+    const ambar=sug?' style="color:var(--amber-dark);font-weight:600"':'';
     const marcaYa=pend&&ya?`<div><span class="badge badge-gray" style="font-size:9.5px">${falta?ya+' ya registrada'+(ya>1?'s':'')+' · se agrega'+(falta>1?'n '+falta:' 1'):'✓ ya está en su pedido — no se vuelve a cargar'}</span></div>`:'';
     const desc=p && Number(it.precio)!==Number(p.precio);
     return `<tr>
-      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${marcaYa}</td>
-      <td>${it.talla?cpcEsc(it.talla):'<span style="color:var(--red)">—</span>'}</td>
-      <td>${cpcEsc(it.color||'')}</td>
+      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${marcaYa}${cajaSug}</td>
+      <td${ambar}>${it.talla?cpcEsc(it.talla):'<span style="color:var(--red)">—</span>'}</td>
+      <td${ambar}>${cpcEsc(it.color||'')}</td>
       <td style="text-align:center">${Number(it.cant)||1}</td>
-      <td style="text-align:right;white-space:nowrap">${cpcSoles(it.precio)}${desc?`<div><span class="badge badge-pink" style="font-size:9.5px">descuento · normal ${cpcSoles(p.precio)}</span></div>`:''}</td>
+      <td style="text-align:right;white-space:nowrap">${cpcSoles(it.precio)}${desc?`<div><span class="badge badge-pink" style="font-size:9.5px">${Number(it.precio)<Number(p.precio)?'descuento':'precio distinto'} · catálogo ${cpcSoles(p.precio)}</span></div>`:''}</td>
     </tr>`;
   }).join('');
+  const nSug=pend?(c.items||[]).filter(it=>it.sugerido&&it.prenda_id).length:0;
+  const btnTodasSug=nSug>1?`<button class="btn btn-xs" style="background:var(--green);color:#fff;border-color:transparent;margin-top:6px" onclick="cpcConfirmarSugerencia('${c.id}','todas')">✓ Confirmar las ${nSug} prendas sugeridas</button>`:'';
   let pagoTxt='';
   if(yape){
     if(Math.abs(yape-tot)<0.01) pagoTxt='<span style="color:var(--green)">Pago completo</span>';
@@ -2697,7 +2709,7 @@ function cpcCardHtml(c){
           <div class="text-hint" style="font-size:11.5px">${cpcEsc(c.telefono||'sin teléfono')}${c.chat_nombre&&c.chat_nombre!==c.cliente_nombre?' · chat: '+cpcEsc(c.chat_nombre):''} · ${cpcEsc(c.creado_por||'')}${c.lote?' · lote '+cpcEsc(c.lote):''}</div></div>
         ${cpcValBadge(c)}
       </div>
-      <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:8px"><thead><tr><th style="text-align:left">Prenda</th><th>Talla</th><th>Color</th><th>Cant.</th><th style="text-align:right">Precio</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:8px"><thead><tr><th style="text-align:left">Prenda</th><th>Talla</th><th>Color</th><th>Cant.</th><th style="text-align:right">Precio</th></tr></thead><tbody>${filas}</tbody></table></div>${btnTodasSug}
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12.5px;background:var(--gray-light);border-radius:8px;padding:8px 10px">
         <div>${pend&&d.pedido?`Debe (pedido ${cpcEsc(d.pedido.numero||'abierto')}): <strong>${cpcSoles(tot)}</strong><div class="text-hint" style="font-size:10.5px">${d.deudaPrevia?cpcSoles(d.deudaPrevia)+' pendiente de antes + ':''}${cpcSoles(d.nuevas)} de prendas nuevas</div>`:`Prendas: <strong>${cpcSoles(tot)}</strong>`}</div>
         <div>Yape: <strong>${yape?cpcSoles(yape):'—'}</strong>${c.yape_operacion?' · op. '+cpcEsc(c.yape_operacion):''}${c.yape_fecha?' · '+cpcEsc(c.yape_fecha):''}${c.yape_pagador?' · '+cpcEsc(c.yape_pagador):''}</div>
@@ -2785,6 +2797,7 @@ function cpceRenderItems(){
     const tallas=p?lvrTallasDe(r):[]; const colores=p?lvrColoresDe(r):[];
     return `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
       ${it.texto?`<div class="text-hint" style="font-size:11px;margin-bottom:4px">Resumen: "${cpcEsc(it.texto)}"</div>`:''}
+      ${it.sugerido&&it.motivo?`<div style="font-size:11px;margin-bottom:4px;color:var(--amber-dark)">🤔 ${cpcEsc(it.motivo)}</div>`:''}
       <div style="display:grid;grid-template-columns:2fr 1fr 1fr 60px 80px 24px;gap:5px;align-items:center">
         <select onchange="cpceSet(${i},'prenda_id',this.value)"><option value="">— Elegir prenda —</option>${opsPrendas.replace(`value="${it.prenda_id}"`,`value="${it.prenda_id}" selected`)}</select>
         <select onchange="cpceSet(${i},'talla',this.value)" ${p?'':'disabled'}>${lvrOptHtml(tallas,it.talla||'','Talla')}</select>
@@ -2812,7 +2825,8 @@ function cpceAgregarItem(){ cpcEditItems.push({texto:'',prenda_id:null,talla:'',
 function cpceQuitar(i){ cpcEditItems.splice(i,1); cpceRenderItems(); }
 async function cpceGuardar(){
   const c=cpcData.find(x=>x.id===cpcEditId); if(!c) return;
-  const items=cpcEditItems.map(it=>({...it, precio:Number(it.precio)||0, cant:Number(it.cant)||1}));
+  // Guardar desde "Editar" cuenta como revisado: se quitan las marcas de sugerencia
+  const items=cpcEditItems.map(it=>{ const x={...it, precio:Number(it.precio)||0, cant:Number(it.cant)||1}; if(x.prenda_id){ delete x.sugerido; delete x.boton; } return x; });
   const m=parseFloat(document.getElementById('cpce-monto').value);
   const patch={
     cliente_nombre:document.getElementById('cpce-nombre').value.trim(),
@@ -2828,6 +2842,19 @@ async function cpceGuardar(){
     Object.assign(c,patch);
     closeModal('modal-cpc-editar');
     cpcRender(); toast('✓ Cambios guardados');
+  }catch(e){ toast('Error: '+e.message); }
+}
+
+// ───────── Confirmar una prenda preseleccionada (sugerida) ─────────
+async function cpcConfirmarSugerencia(id, idx){
+  const c=cpcData.find(x=>x.id===id); if(!c) return;
+  const items=(c.items||[]).map((it,i)=>{
+    if(idx==='todas'||i===idx){ const x={...it}; delete x.sugerido; delete x.boton; x.confirmado_por=currentUser?.nombre||'admin'; return x; }
+    return it;
+  });
+  try{
+    await dbPatch(`compras_por_confirmar?id=eq.${id}`,{items});
+    c.items=items; cpcRender(); toast('✓ Prenda confirmada');
   }catch(e){ toast('Error: '+e.message); }
 }
 
