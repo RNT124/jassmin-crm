@@ -3122,6 +3122,8 @@ async function regPagado(id){
     // Primero el pago (si falla, no se toca ninguna prenda)
     await dbPost('pagos',{pedido_id:v.pedido.id,metodo,monto:aplicado,estado:'confirmado',confirmado_por:quien+' · regularización',pagado_en:fecha});
     await Promise.all(cambios.map(c=>dbPatch(`carrito_items?id=eq.${c.id}`,{monto_pagado:c.monto_pagado,estado_pago:c.estado_pago})));
+    // El trigger de pagos recalcula el estado: si ya estaba enviado/entregado, se respeta
+    if(['en_camino','entregado'].includes(v.pedido.estado)) await dbPatch(`pedidos?id=eq.${v.pedido.id}`,{estado:v.pedido.estado});
     // Totales del pedido
     const its2=await dbGet(`carrito_items?carrito_id=eq.${v.pedido.carrito_id}&estado_bolsa=neq.eliminado&select=precio_unitario,monto_pagado`);
     const pagadoTot=its2.reduce((a,x)=>a+(Number(x.monto_pagado)||0),0);
