@@ -8207,6 +8207,14 @@ function toggleCortesPendientes(){
 }
 
 let DB_cortesPorCliente = {};
+async function cortesPedidos(){
+  const out=[]; const N=1000;
+  for(let off=0; off<100000; off+=N){
+    const r=await dbGet(`pedidos?select=id,numero,estado,carrito_id&order=id.asc&limit=${N}&offset=${off}`);
+    out.push(...r); if(r.length<N) break;
+  }
+  return out;
+}
 
 async function loadCortes(f){
   document.getElementById('cortes-lista').innerHTML='<div class="loading">Cargando...</div>';
@@ -8218,7 +8226,11 @@ async function loadCortes(f){
     // Traemos TODO el historial (sin filtro de fecha) — el filtro de arriba solo decide
     // qué clientas aparecen en la lista; el saldo de cada una siempre se calcula completo,
     // para que nunca diga "Todo pagado" si en realidad debe algo de un mes anterior.
-    const todosItems = await dbGet(`carrito_items?estado_bolsa=neq.eliminado&select=*,prendas(nombre,precio),carritos(cliente_id,clientes(nombre,telefono,dni))&order=agregado_en.desc`);
+    const [todosItems, pedidosAll] = await Promise.all([
+      vtPaginar('carrito_items?estado_bolsa=neq.eliminado&select=*,prendas(nombre,precio),carritos(cliente_id,clientes(nombre,telefono,dni))'),
+      cortesPedidos()
+    ]);
+    const pedPorCarrito={}; pedidosAll.forEach(pe=>{ pedPorCarrito[pe.carrito_id]=pe; });
     const itemsEnPeriodo = todosItems.filter(it=>{ const t=new Date(it.agregado_en); return (!desde||t>=desde)&&(!hasta||t<hasta); });
 
     // Total vendido y cobrado real del período (incluye abonos parciales, no solo prendas 100% confirmadas)
@@ -8252,83 +8264,91 @@ async function loadCortes(f){
       return;
     }
 
-    // Agrupar TODO el historial por clienta (mismo número de teléfono) — para el saldo real
-    const gruposGlobal = {};
+    // Agrupar por clienta (teléfono) y dentro, por pedido.
+    // Se muestran solo pedidos ACTIVOS (aún no enviados) + cualquier pedido enviado/entregado que quede con deuda.
+    const ACTIVOS=['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado'];
+    const clientes={};
     todosItems.forEach(it=>{
-      const cl = it.carritos?.clientes;
-      const key = cl?.telefono || `sin-tel-${cl?.nombre||it.id}`;
-      if(!gruposGlobal[key]) gruposGlobal[key] = { nombre: cl?.nombre||'Sin datos', telefono: cl?.telefono||'', dni: cl?.dni||'', items: [] };
-      gruposGlobal[key].items.push(it);
+      const cl=it.carritos?.clientes;
+      const key=cl?.telefono || `sin-tel-${cl?.nombre||it.id}`;
+      if(!clientes[key]) clientes[key]={nombre:cl?.nombre||'Sin datos',telefono:cl?.telefono||'',dni:cl?.dni||'',peds:{}};
+      const pk=it.carrito_id||('x-'+it.id);
+      if(!clientes[key].peds[pk]){ const pe=pedPorCarrito[it.carrito_id]; clientes[key].peds[pk]={pk,numero:pe?.numero||'',estado:pe?.estado||'',items:[]}; }
+      clientes[key].peds[pk].items.push(it);
     });
-
-    // Pero solo mostramos las clientas que tuvieron movimiento en el período elegido
-    const keysEnPeriodo = new Set();
-    itemsEnPeriodo.forEach(it=>{
-      const cl = it.carritos?.clientes;
-      keysEnPeriodo.add(cl?.telefono || `sin-tel-${cl?.nombre||it.id}`);
-    });
-
+    const enPeriodo=it=>{ const t=new Date(it.agregado_en); return (!desde||t>=desde)&&(!hasta||t<hasta); };
     DB_cortesPorCliente = {};
-    keysEnPeriodo.forEach(key=>{ DB_cortesPorCliente[key] = gruposGlobal[key]; });
-
-    const listaClientes = [...keysEnPeriodo].map(key=>{
-      const g = gruposGlobal[key];
-      const vendido = g.items.reduce((a,it)=>a+(it.precio_unitario||0),0);
-      const pagado = g.items.reduce((a,it)=>a+(it.monto_pagado||0),0);
-      const ultimoReg = g.items.reduce((m,it)=>Math.max(m,new Date(it.agregado_en).getTime()||0),0);
-      return { key, ...g, vendido, pagado, falta: vendido-pagado, ultimoReg };
-    }).sort((a,b)=>{
-      if((a.falta>0)!==(b.falta>0)) return a.falta>0?-1:1; // con saldo pendiente primero
-      return b.ultimoReg-a.ultimoReg; // luego: la que registraste más recién arriba
+    const listaClientes=[];
+    Object.entries(clientes).forEach(([key,c])=>{
+      const peds=Object.values(c.peds).map(pd=>{
+        const vendido=pd.items.reduce((a,it)=>a+(it.precio_unitario||0),0);
+        const pagado=pd.items.reduce((a,it)=>a+(it.monto_pagado||0),0);
+        const ultimo=pd.items.reduce((m,it)=>Math.max(m,new Date(it.agregado_en).getTime()||0),0);
+        return {...pd,vendido,pagado,falta:vendido-pagado,ultimo};
+      });
+      const visibles=peds.filter(pd=>pd.estado!=='cancelado' && (ACTIVOS.includes(pd.estado) || pd.falta>0.009));
+      if(!visibles.some(pd=>pd.items.some(enPeriodo))) return;   // sin movimiento en el período elegido
+      const historial=peds.filter(pd=>!visibles.includes(pd) && pd.estado!=='cancelado');
+      visibles.sort((x,y)=>(y.falta>0)-(x.falta>0)||y.ultimo-x.ultimo);
+      visibles.forEach(pd=>{ DB_cortesPorCliente[pd.pk]={nombre:c.nombre,telefono:c.telefono,numero:pd.numero,items:pd.items}; });
+      const falta=visibles.reduce((a,pd)=>a+pd.falta,0);
+      listaClientes.push({key,...c,visibles,historial,falta,ultimo:Math.max(...visibles.map(pd=>pd.ultimo))});
     });
+    listaClientes.sort((a,b)=>((a.falta>0)!==(b.falta>0))?(a.falta>0?-1:1):b.ultimo-a.ultimo);
 
+    const ESTADO_LBL={acumulando:'Acumulando',listo_envio:'Listo para envío',pago_pendiente:'Falta pago',pago_parcial:'Pago parcial',pago_completo:'Pago completo',empaquetado:'Empaquetado',en_camino:'En camino',entregado:'Entregado'};
     const ocultaMonto=ocultarMontosCortes();
-    document.getElementById('cortes-lista').innerHTML = listaClientes.map(g=>{
-      const itemsOrdenados = [...g.items].sort((a,b)=>new Date(a.agregado_en)-new Date(b.agregado_en));
-      const filasDetalle = itemsOrdenados.map(it=>{
-        const fecha=new Date(it.agregado_en);
-        const fechaStr=fecha.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit'})+' '+fecha.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
-        const estado=it.estado_pago||'pendiente';
-        const badgeCls=estado==='confirmado'?'badge-ok':estado==='parcial'?'badge-warn':'badge-danger';
-        const badgeLbl=estado==='confirmado'?'✓ Pagado':estado==='parcial'?'Parcial':'Pendiente';
-        return `<tr>
-          <td style="font-size:11.5px;color:var(--text3)">${fechaStr}</td>
-          <td>${it.prendas?.nombre||'—'}</td>
-          <td>${it.talla||'—'}</td>
-          <td>${it.color||'—'}</td>
-          ${ocultaMonto?'':`<td class="font-500">S/ ${it.precio_unitario||0}</td>`}
-          <td><span class="badge ${badgeCls}">${badgeLbl}</span>${(!ocultaMonto&&it.monto_pagado&&estado==='parcial')?`<div style="font-size:10px;color:var(--text3)">Abonó S/${it.monto_pagado}</div>`:''}</td>
-          ${ocultaMonto?'':`<td>${estado!=='confirmado'?`<button class="btn btn-xs" onclick="openPagoCorte('${it.id}','${(g.nombre||'').replace(/'/g,"\\'")}',${it.precio_unitario||0},'${estado}',${it.monto_pagado||0},false,'${it.carrito_id}')">Validar</button>`:`<button class="btn btn-xs" onclick="openPagoCorte('${it.id}','${(g.nombre||'').replace(/'/g,"\\'")}',${it.precio_unitario||0},'${estado}',${it.monto_pagado||0},true,'${it.carrito_id}')">Editar</button>`}</td>`}
-        </tr>`;
-      }).join('');
-
-      return `<div class="card mb-16" data-tel="${lvrNorm((g.telefono||'')+' '+(g.nombre||'')+' '+(g.dni||''))}" data-falta="${g.falta>0?'1':'0'}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
-          <div>
-            <div style="font-weight:600;font-size:14px">${g.nombre}</div>
-            <div style="font-size:12px;color:var(--text2)">${g.telefono||'Sin teléfono'} · ${g.items.length} prenda${g.items.length!==1?'s':''}</div>
-          </div>
-          ${ocultaMonto?'':(g.falta>0
-            ? `<button class="btn btn-sm btn-primary" onclick="abrirPagoCliente('${key_escape(g.key)}')">💰 Validar pago (S/${g.falta.toFixed(0)})</button>`
-            : `<span class="badge badge-ok" style="padding:6px 12px;font-size:12px">✓ Todo pagado</span>`)}
-        </div>
-        ${ocultaMonto?'':`<div style="display:flex;gap:16px;margin-top:10px;font-size:12.5px;flex-wrap:wrap">
-          <span>Vendido: <strong>S/${g.vendido.toFixed(0)}</strong></span>
-          <span style="color:var(--green)">Pagado: <strong>S/${g.pagado.toFixed(0)}</strong></span>
-          <span style="color:${g.falta>0?'var(--red)':'var(--text3)'}">Falta: <strong>S/${g.falta.toFixed(0)}</strong></span>
-        </div>`}
-        <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:12px;color:var(--text3)">Ver ${g.items.length} prenda${g.items.length!==1?'s':''}</summary>
-          <div class="tbl-wrap" style="margin-top:8px">
-            <table class="tbl">
-              <thead><tr><th>Fecha</th><th>Prenda</th><th>Talla</th><th>Color</th>${ocultaMonto?'':'<th>Monto</th>'}<th>Estado</th>${ocultaMonto?'':'<th></th>'}</tr></thead>
-              <tbody>${filasDetalle}</tbody>
-            </table>
-          </div>
-        </details>
-      </div>`;
+    const filasDe=(items,nombre,conBoton)=>[...items].sort((a,b)=>new Date(a.agregado_en)-new Date(b.agregado_en)).map(it=>{
+      const fecha=new Date(it.agregado_en);
+      const fechaStr=fecha.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit'})+' '+fecha.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
+      const estado=it.estado_pago||'pendiente';
+      const badgeCls=estado==='confirmado'?'badge-ok':estado==='parcial'?'badge-warn':'badge-danger';
+      const badgeLbl=estado==='confirmado'?'✓ Pagado':estado==='parcial'?'Parcial':'Pendiente';
+      const nom=(nombre||'').replace(/'/g,"\\'");
+      return `<tr>
+        <td style="font-size:11.5px;color:var(--text3)">${fechaStr}</td>
+        <td>${it.prendas?.nombre||'—'}</td>
+        <td>${it.talla||'—'}</td>
+        <td>${it.color||'—'}</td>
+        ${ocultaMonto?'':`<td class="font-500">S/ ${it.precio_unitario||0}</td>`}
+        <td><span class="badge ${badgeCls}">${badgeLbl}</span>${(!ocultaMonto&&it.monto_pagado&&estado==='parcial')?`<div style="font-size:10px;color:var(--text3)">Abonó S/${it.monto_pagado}</div>`:''}</td>
+        ${(ocultaMonto||!conBoton)?'':`<td>${estado!=='confirmado'?`<button class="btn btn-xs" onclick="openPagoCorte('${it.id}','${nom}',${it.precio_unitario||0},'${estado}',${it.monto_pagado||0},false,'${it.carrito_id}')">Validar</button>`:`<button class="btn btn-xs" onclick="openPagoCorte('${it.id}','${nom}',${it.precio_unitario||0},'${estado}',${it.monto_pagado||0},true,'${it.carrito_id}')">Editar</button>`}</td>`}
+      </tr>`;
     }).join('');
+    const tabla=(items,nombre,conBoton)=>`<div class="tbl-wrap" style="margin-top:8px"><table class="tbl">
+      <thead><tr><th>Fecha</th><th>Prenda</th><th>Talla</th><th>Color</th>${ocultaMonto?'':'<th>Monto</th>'}<th>Estado</th>${(ocultaMonto||!conBoton)?'':'<th></th>'}</tr></thead>
+      <tbody>${filasDe(items,nombre,conBoton)}</tbody></table></div>`;
 
+    document.getElementById('cortes-lista').innerHTML = listaClientes.map(g=>{
+      const bloques=g.visibles.map(pd=>{
+        const conDeuda=!ACTIVOS.includes(pd.estado);
+        const n=pd.items.length;
+        return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div style="font-size:13px"><strong>${pd.numero||'Pedido sin número'}</strong>
+              <span class="badge ${conDeuda?'badge-danger':'badge-gray'}" style="margin-left:6px">${conDeuda?'⚠️ '+(ESTADO_LBL[pd.estado]||pd.estado||'sin pedido')+' con deuda':(ESTADO_LBL[pd.estado]||pd.estado)}</span>
+              <span style="font-size:12px;color:var(--text3);margin-left:6px">${n} prenda${n!==1?'s':''}</span></div>
+            ${ocultaMonto?'':(pd.falta>0.009
+              ? `<button class="btn btn-sm btn-primary" onclick="abrirPagoCliente('${key_escape(pd.pk)}')">💰 Validar pago (S/${pd.falta.toFixed(0)})</button>`
+              : `<span class="badge badge-ok" style="padding:6px 12px;font-size:12px">✓ Pagado</span>`)}
+          </div>
+          ${ocultaMonto?'':`<div style="display:flex;gap:16px;margin-top:6px;font-size:12.5px;flex-wrap:wrap">
+            <span>Vendido: <strong>S/${pd.vendido.toFixed(0)}</strong></span>
+            <span style="color:var(--green)">Pagado: <strong>S/${pd.pagado.toFixed(0)}</strong></span>
+            <span style="color:${pd.falta>0.009?'var(--red)':'var(--text3)'}">Falta: <strong>S/${pd.falta.toFixed(0)}</strong></span>
+          </div>`}
+          <details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:var(--text3)">Ver ${n} prenda${n!==1?'s':''}</summary>${tabla(pd.items,g.nombre,true)}</details>
+        </div>`;
+      }).join('');
+      const hist=g.historial.length?`<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--text3)">📜 Ver historial (${g.historial.length} pedido${g.historial.length!==1?'s':''} enviado${g.historial.length!==1?'s':''}/entregado${g.historial.length!==1?'s':''})</summary>
+        ${g.historial.sort((a,b)=>b.ultimo-a.ultimo).map(pd=>`<div style="margin-top:8px;font-size:12.5px"><strong>${pd.numero||'—'}</strong> · ${ESTADO_LBL[pd.estado]||pd.estado||'—'} · ${pd.items.length} prenda${pd.items.length!==1?'s':''}${ocultaMonto?'':' · S/'+pd.vendido.toFixed(0)}${tabla(pd.items,g.nombre,false)}</div>`).join('')}
+      </details>`:'';
+      return `<div class="card mb-16" data-tel="${lvrNorm((g.telefono||'')+' '+(g.nombre||'')+' '+(g.dni||''))}" data-falta="${g.falta>0.009?'1':'0'}">
+        <div style="font-weight:600;font-size:14px">${g.nombre}</div>
+        <div style="font-size:12px;color:var(--text2)">${g.telefono||'Sin teléfono'} · ${g.visibles.length} pedido${g.visibles.length!==1?'s':''} activo${g.visibles.length!==1?'s':''}${(!ocultaMonto&&g.visibles.length>1&&g.falta>0.009)?` · <span style="color:var(--red)">Falta total S/${g.falta.toFixed(0)}</span>`:''}</div>
+        ${bloques}${hist}
+      </div>`;
+    }).join('') || `<div class="card" style="text-align:center;padding:28px"><div style="font-size:28px;margin-bottom:8px">✅</div><div style="font-weight:500">No hay pedidos activos en este período</div></div>`;
     filtrarCortes(document.getElementById('cortes-search')?.value||'');
   } catch(e){ document.getElementById('cortes-lista').innerHTML=`<div style="color:var(--red);font-size:12px;padding:12px">Error: ${e.message}</div>`; }
 }
@@ -8343,7 +8363,7 @@ function abrirPagoCliente(key){
   const pagado = g.items.reduce((a,it)=>a+(it.monto_pagado||0),0);
   const falta = vendido-pagado;
   currentCorteCliente = { key, nombre:g.nombre, telefono:g.telefono, items:g.items };
-  document.getElementById('mpcli-title').textContent = `Validar pago — ${g.nombre}`;
+  document.getElementById('mpcli-title').textContent = `Validar pago — ${g.nombre}${g.numero?' · '+g.numero:''}`;
   document.getElementById('mpcli-info').innerHTML = `
     <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Prendas</span><span class="font-500">${g.items.length}</span></div>
     <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Total vendido</span><span class="font-500">S/ ${vendido.toFixed(2)}</span></div>
