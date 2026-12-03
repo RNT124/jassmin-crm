@@ -2705,9 +2705,60 @@ function cpcCardHtml(c){
       </div>
       ${c.validacion_nota?`<div class="text-hint" style="font-size:11.5px;margin-top:6px">🔎 ${cpcEsc(c.validacion_nota)}</div>`:''}
       ${c.notas?`<div class="text-hint" style="font-size:11.5px;margin-top:4px">📝 ${cpcEsc(c.notas)}</div>`:''}
+      ${cpcBloqueRecibido(c)}
       ${probs.length?`<div style="color:var(--red);font-size:11.5px;margin-top:6px">${probs.map(x=>'• '+cpcEsc(x)).join('<br>')}</div>`:''}
       ${pie}
     </div>
+  </div>`;
+}
+// ───────── Subir la captura del Yape RECIBIDO y validar desde la tarjeta ─────────
+async function cpcComprimir(file){
+  const img=await new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>err(new Error('No se pudo leer la imagen')); i.src=URL.createObjectURL(file); });
+  const max=1400, k=Math.min(1,max/Math.max(img.width,img.height));
+  const cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+  cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  URL.revokeObjectURL(img.src);
+  return await new Promise(r=>cv.toBlob(r,'image/jpeg',0.82));
+}
+async function cpcSubirRecibido(id, input){
+  const c=cpcData.find(x=>x.id===id); const file=input.files&&input.files[0]; input.value='';
+  if(!c||!file) return;
+  toast('⏳ Subiendo captura…');
+  try{
+    const blob=await cpcComprimir(file);
+    const name=`recibido_${cpcTel(c.telefono)||'sin-tel'}_${Date.now()}.jpg`;
+    const res=await fetch(`${SUPA_URL}/storage/v1/object/yapes/${name}`,{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'image/jpeg'},body:blob});
+    if(!res.ok) throw new Error(await res.text());
+    const url=`${SUPA_URL}/storage/v1/object/public/yapes/${name}`;
+    await dbPatch(`compras_por_confirmar?id=eq.${id}`,{yape_recibido_url:url});
+    c.yape_recibido_url=url; cpcRender();
+    toast('✓ Captura subida — compárala con la de la clienta y marca si coincide');
+  }catch(e){ toast('Error subiendo la captura: '+e.message); }
+}
+async function cpcMarcarValidacion(id, ok){
+  const c=cpcData.find(x=>x.id===id); if(!c) return;
+  const quien=currentUser?.nombre||'admin';
+  const patch=ok
+    ? {validacion:'validado',validado_por:quien,validado_en:new Date().toISOString(),validacion_nota:`Verificado por ${quien} con la captura del Yape recibido`}
+    : {validacion:'no_encontrado',validado_por:quien,validado_en:new Date().toISOString(),validacion_nota:`${quien} revisó su Yape y el pago NO coincide / no llegó`};
+  try{ await dbPatch(`compras_por_confirmar?id=eq.${id}`,patch); Object.assign(c,patch); cpcRender(); cpcActualizarBadge();
+    toast(ok?'✅ Pago marcado como validado':'⚠️ Marcado: el pago no aparece en tu Yape'); }
+  catch(e){ toast('Error: '+e.message); }
+}
+function cpcBloqueRecibido(c){
+  if(c.estado!=='pendiente') return c.yape_recibido_url?`<div class="text-hint" style="font-size:11.5px;margin-top:6px">📥 <a href="#" onclick="cpcVerFoto('${cpcEsc(c.yape_recibido_url)}');return false">Ver Yape recibido</a>${c.validado_por?' · verificado por '+cpcEsc(c.validado_por):''}</div>`:'';
+  const thumb=c.yape_recibido_url?`<img src="${cpcEsc(c.yape_recibido_url)}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:zoom-in;border:1px solid var(--border)" onclick="cpcVerFoto('${cpcEsc(c.yape_recibido_url)}')" alt="Yape recibido">`:'';
+  const botones=c.yape_recibido_url&&c.validacion!=='validado'
+    ? `<button class="btn btn-xs" style="background:var(--green);color:#fff;border-color:transparent" onclick="cpcMarcarValidacion('${c.id}',true)">✓ Coincide — validar</button>
+       <button class="btn btn-xs" style="color:var(--red)" onclick="cpcMarcarValidacion('${c.id}',false)">✕ No llegó</button>`:'';
+  return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px">
+    ${thumb}
+    <div style="flex:1;min-width:180px">
+      <div style="font-size:12px;font-weight:600">Tu Yape recibido</div>
+      <div class="text-hint" style="font-size:11px">${c.yape_recibido_url?(c.validacion==='validado'?'✅ Validado'+(c.validado_por?' por '+cpcEsc(c.validado_por):''):'Compara monto, hora y nombre con la captura de la clienta'):'Sube la captura del pago tal como te llegó en tu Yape (Movimientos o el detalle)'}</div>
+    </div>
+    <label class="btn btn-xs" style="cursor:pointer">📷 ${c.yape_recibido_url?'Cambiar':'Subir'} captura<input type="file" accept="image/*" style="display:none" onchange="cpcSubirRecibido('${c.id}',this)"></label>
+    ${botones}
   </div>`;
 }
 function cpcVerFoto(url){ document.getElementById('cpc-foto-img').src=url; document.getElementById('modal-cpc-foto').classList.add('open'); }

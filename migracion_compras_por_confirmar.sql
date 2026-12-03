@@ -31,3 +31,9 @@ alter table compras_por_confirmar disable row level security;
 -- Fotos de las capturas de Yape
 insert into storage.buckets (id, name, public) values ('yapes','yapes',true) on conflict do nothing;
 create policy "yapes_anon" on storage.objects for all to anon using (bucket_id='yapes') with check (bucket_id='yapes');
+
+-- Captura del Yape RECIBIDO (lado del negocio) subida desde la tarjeta, y quién lo verificó
+alter table compras_por_confirmar
+  add column if not exists yape_recibido_url text,
+  add column if not exists validado_por text,
+  add column if not exists validado_en timestamptz;
