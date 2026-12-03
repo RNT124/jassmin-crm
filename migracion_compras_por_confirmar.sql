@@ -37,3 +37,13 @@ alter table compras_por_confirmar
   add column if not exists yape_recibido_url text,
   add column if not exists validado_por text,
   add column if not exists validado_en timestamptz;
+
+-- Regularizar pagos antiguos
+create table if not exists regularizaciones (
+  id uuid primary key default gen_random_uuid(), creado_en timestamptz default now(), lote text, grupo text,
+  pedido_id uuid, pedido_numero text, cliente_id uuid, cliente_nombre text, telefono text, saldo numeric,
+  items jsonb default '[]'::jsonb, pago_monto numeric, pago_fecha timestamptz, pago_operacion text, pago_pagador text,
+  pago_medio text, evidencia text, yape_match text default 'no_encontrado', seguridad text, match_nota text,
+  enviado_sugerido boolean default false, envio_nota text, estado text default 'pendiente', enviado_marcado boolean default false,
+  resuelto_por text, resuelto_en timestamptz, notas text);
+alter table regularizaciones disable row level security;

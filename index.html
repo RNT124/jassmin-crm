@@ -931,6 +931,11 @@ td.empty-state{padding:20px;text-align:center}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M2 12h20"/><circle cx="12" cy="12" r="3"/></svg>
       Cortes de pago
     </div>
+    <div class="sb-item" id="sb-regularizar" onclick="nav('regularizar',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>
+      Regularizar pagos
+      <span id="badge-regularizar" style="margin-left:auto;background:#B3541E;color:#fff;font-size:10px;padding:1px 7px;border-radius:20px;display:none">0</span>
+    </div>
     <div class="sb-item" id="sb-porconfirmar" onclick="nav('porconfirmar',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
       Compras por confirmar
@@ -1559,6 +1564,24 @@ td.empty-state{padding:20px;text-align:center}
       </div>
 
       <!-- ── DESPACHO DEL DÍA ── -->
+      <div id="pg-regularizar" class="page">
+        <div class="card" style="margin-bottom:12px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px">Pagos antiguos sin validar (pedidos del 21 nov al 1 dic)</div>
+          <div class="text-hint" style="font-size:12px;line-height:1.6">Cada tarjeta es un pedido antiguo que en el sistema figura con saldo. Claude revisó el chat y lo cruzó con tus capturas de Yape. Tú decides: <strong>Ya me pagó</strong> (registra el pago con la fecha real del Yape, marcado como "Regularización"), <strong>Sí me debe</strong> (no cambia nada) y, aparte, <strong>Ya fue enviado</strong> (pasa el pedido a "en camino" y lo saca de Urgentes/Empaquetado, sin tocar el stock).</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px">
+          <div class="tabs" id="reg-tabs" style="margin:0;border:none">
+            <div class="tab active" data-f="urgente_shalom" onclick="regFiltrar('urgente_shalom')">🔥 Urgentes Shalom</div>
+            <div class="tab" data-f="urgente_moto" onclick="regFiltrar('urgente_moto')">🔥 Urgentes moto</div>
+            <div class="tab" data-f="normal" onclick="regFiltrar('normal')">Normales</div>
+            <div class="tab" data-f="pagado" onclick="regFiltrar('pagado')">✅ Regularizados</div>
+            <div class="tab" data-f="debe" onclick="regFiltrar('debe')">⏳ Sí deben</div>
+          </div>
+          <input type="text" id="reg-buscar" placeholder="Buscar celular o nombre…" oninput="regRender()" style="max-width:220px">
+        </div>
+        <div id="reg-resumen" style="font-size:12.5px;margin-bottom:8px"></div>
+        <div id="reg-lista"></div>
+      </div>
       <div id="pg-porconfirmar" class="page">
         <div class="card" style="margin-bottom:12px">
           <div style="font-size:13px;font-weight:600;margin-bottom:4px">Compras armadas desde WhatsApp</div>
@@ -2447,6 +2470,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-stock').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-config').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-porconfirmar').style.display='none';
+  if(currentUser.rol!=='admin') document.getElementById('sb-regularizar').style.display='none';
   if(currentUser.rol!=='admin' && currentUser.key!=='micaela') document.getElementById('sb-item-brasil').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-admin-section').style.display='none';
   if(currentUser.rol==='trabajador') document.getElementById('sb-item-dashboard').style.display='none';
@@ -2491,7 +2515,7 @@ function nav(page, el){
   document.getElementById('pg-'+page).classList.add('active');
   if(el) el.classList.add('active');
   toggleSidebarMobile(false); // cerrar el menú en celular al navegar
-  const titles={empaquetado:'Empaquetado',dashboard:'Dashboard',live:'Registro — live',carritos:'Carritos abiertos',cortes:'Cortes de pago',pedidos:'Pedidos',clientes:'Clientas',catalogo:'Catálogo',stock:'Stock',urgentes:'Solicitudes urgentes',compras:'Compras y Gastos',config:'Configuración',despacho:'Despacho',asistencia:'Control de Asistencia',inventario:'Inventario',brasil:'Brasil',boletas:'Boletas Shalom',porconfirmar:'Compras por confirmar'};
+  const titles={empaquetado:'Empaquetado',dashboard:'Dashboard',live:'Registro — live',carritos:'Carritos abiertos',cortes:'Cortes de pago',pedidos:'Pedidos',clientes:'Clientas',catalogo:'Catálogo',stock:'Stock',urgentes:'Solicitudes urgentes',compras:'Compras y Gastos',config:'Configuración',despacho:'Despacho',asistencia:'Control de Asistencia',inventario:'Inventario',brasil:'Brasil',boletas:'Boletas Shalom',porconfirmar:'Compras por confirmar',regularizar:'Regularizar pagos antiguos'};
   const subtitles={
     dashboard:'Resumen de tu negocio, hoy',
     live:'Busca a tu clienta y agrega las prendas que va llevando',
@@ -2510,7 +2534,8 @@ function nav(page, el){
     inventario:'Cuenta tu mercadería física y compárala contra el sistema',
     brasil:'Ventas y compras hechas en Brasil — separadas del negocio normal',
     boletas:'Sube las fotos de las boletas, registra los envíos y avisa a cada clienta',
-    porconfirmar:'Compras armadas desde WhatsApp — revisa y confirma'
+    porconfirmar:'Compras armadas desde WhatsApp — revisa y confirma',
+    regularizar:'Pedidos antiguos con saldo — valida pagos y envíos'
   };
   document.getElementById('tb-title').textContent=titles[page]||page;
   document.getElementById('tb-subtitle').textContent=subtitles[page]||'';
@@ -2529,6 +2554,7 @@ function nav(page, el){
   if(page==='brasil') brTab(brTabActual);
   if(page==='boletas') shInit();
   if(page==='porconfirmar') loadPorConfirmar();
+  if(page==='regularizar') loadRegularizar();
 }
 
 // ═══════════════════════════ COMPRAS POR CONFIRMAR ═══════════════════════════
@@ -2975,6 +3001,155 @@ async function cpcConfirmarTodas(){
   }
 }
 
+// ═══════════════════════════ REGULARIZAR PAGOS ANTIGUOS ═══════════════════════════
+// Pedidos antiguos con saldo en el sistema. Claude arma cada caso (comprobante del chat + cruce con Yape);
+// el admin decide "Ya me pagó" / "Sí me debe" y, aparte, "Ya fue enviado". No toca stock.
+let regData = [];
+let regFiltro = 'urgente_shalom';
+let regVivo = {};   // pedido_id -> {pedido, items}
+const REG_PRE = ['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado'];
+
+async function regActualizarBadge(){
+  try{ const r=await dbGet('regularizaciones?estado=eq.pendiente&select=id'); const b=document.getElementById('badge-regularizar'); if(b){ b.textContent=r.length; b.style.display=r.length?'inline-block':'none'; } }catch(e){}
+}
+async function loadRegularizar(){
+  const box=document.getElementById('reg-lista'); if(!box) return;
+  box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
+  try{
+    regData=await dbGet('regularizaciones?select=*&order=creado_en.asc&limit=1000');
+    // Estado ACTUAL de cada pedido (por si algo se validó en Cortes mientras tanto)
+    const ids=[...new Set(regData.map(r=>r.pedido_id).filter(Boolean))];
+    regVivo={};
+    for(let i=0;i<ids.length;i+=60){
+      const peds=await dbGet(`pedidos?id=in.(${ids.slice(i,i+60).join(',')})&select=id,numero,estado,carrito_id,cliente_id,monto_pagado`);
+      const carr=peds.map(p=>p.carrito_id).filter(Boolean);
+      const its=carr.length?await dbGet(`carrito_items?carrito_id=in.(${carr.join(',')})&estado_bolsa=neq.eliminado&select=id,carrito_id,prenda_id,talla,color,precio_unitario,monto_pagado,estado_pago,agregado_en,prendas(nombre)&order=agregado_en.asc&limit=3000`):[];
+      peds.forEach(p=>{ regVivo[p.id]={pedido:p,items:its.filter(x=>x.carrito_id===p.carrito_id)}; });
+    }
+    regRender(); regActualizarBadge();
+  }catch(e){
+    box.innerHTML=`<div class="card" style="color:var(--red);font-size:12.5px">No se pudo cargar: ${cpcEsc(e.message)}</div>`;
+  }
+}
+function regSaldoVivo(r){
+  const v=regVivo[r.pedido_id]; if(!v) return Number(r.saldo)||0;
+  return v.items.reduce((a,it)=>a+Math.max(0,(Number(it.precio_unitario)||0)-(Number(it.monto_pagado)||0)),0);
+}
+function regFiltrar(f){ regFiltro=f; document.querySelectorAll('#reg-tabs .tab').forEach(t=>t.classList.toggle('active',t.dataset.f===f)); regRender(); }
+function regRender(){
+  const q=(document.getElementById('reg-buscar')?.value||'').trim().toLowerCase();
+  const pend=regData.filter(r=>r.estado==='pendiente');
+  let lista=['pagado','debe'].includes(regFiltro)?regData.filter(r=>r.estado===regFiltro):pend.filter(r=>(r.grupo||'normal')===regFiltro);
+  if(q) lista=lista.filter(r=>(r.telefono||'').includes(q)||(r.cliente_nombre||'').toLowerCase().includes(q)||(r.pedido_numero||'').toLowerCase().includes(q));
+  const cuenta=g=>pend.filter(r=>(r.grupo||'normal')===g).length;
+  const sumaPend=pend.reduce((a,r)=>a+regSaldoVivo(r),0);
+  document.getElementById('reg-resumen').innerHTML=`<strong>${pend.length}</strong> por revisar (${cuenta('urgente_shalom')} urgentes Shalom · ${cuenta('urgente_moto')} urgentes moto · ${cuenta('normal')} normales) · saldo en sistema ${cpcSoles(sumaPend)} · <span style="color:var(--green)">${pend.filter(r=>r.yape_match==='encontrado').length} con pago encontrado en tu Yape</span>`;
+  document.getElementById('reg-lista').innerHTML=lista.length?lista.map(regCardHtml).join(''):'<div class="text-hint text-sm" style="padding:20px">No hay casos aquí.</div>';
+}
+function regFmt(iso){ if(!iso) return ''; const d=new Date(iso); return d.toLocaleDateString('es-PE',{day:'2-digit',month:'short',timeZone:'America/Lima'})+' '+d.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}); }
+function regLocalInput(iso){ const d=iso?new Date(iso):new Date(); const l=new Date(d.getTime()-5*3600000); return l.toISOString().slice(0,16); }
+function regCardHtml(r){
+  const v=regVivo[r.pedido_id];
+  const ped=v?.pedido;
+  const saldo=regSaldoVivo(r);
+  const its=v?v.items:(r.items||[]);
+  const filas=its.map(it=>{
+    const nombre=it.prendas?.nombre||it.prenda||'';
+    const pagado=Number(it.monto_pagado ?? it.pagado)||0, precio=Number(it.precio_unitario ?? it.precio)||0;
+    return `<tr><td>${cpcEsc(nombre)}</td><td>${cpcEsc(it.talla||'')}</td><td>${cpcEsc(it.color||'')}</td><td style="text-align:right">${cpcSoles(precio)}</td><td style="text-align:right;color:${pagado>=precio?'var(--green)':'var(--red)'}">${cpcSoles(pagado)}</td></tr>`;
+  }).join('');
+  const match=r.yape_match==='encontrado'?'<span class="badge badge-ok">✅ Pago encontrado en tu Yape</span>':r.yape_match==='parcial'?'<span class="badge badge-warn">🟡 Encontrado en parte</span>':'<span class="badge badge-danger">❓ No lo encuentro en tu Yape</span>';
+  const seg=r.seguridad?` <span class="badge" style="font-size:9.5px;${r.seguridad==='alta'?'background:#e3f3e6;color:#1e7a3a':r.seguridad==='media'?'background:#fff0d0;color:#9a6200':'background:#fde4e4;color:#b42318'}">Seguridad ${cpcEsc(r.seguridad)}</span>`:'';
+  const yaEnviado=ped&&!REG_PRE.includes(ped.estado);
+  let pie='';
+  if(r.estado==='pendiente'){
+    const monto=Math.min(Number(r.pago_monto)||saldo, saldo)||saldo;
+    pie=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
+      <div><label class="form-label" style="font-size:10.5px">Monto pagado</label><input type="number" step="0.01" id="reg-m-${r.id}" value="${monto.toFixed(2)}" style="width:100px"></div>
+      <div><label class="form-label" style="font-size:10.5px">Fecha real del pago</label><input type="datetime-local" id="reg-f-${r.id}" value="${regLocalInput(r.pago_fecha)}"></div>
+      <button class="btn btn-sm btn-primary" onclick="regPagado('${r.id}')" ${saldo<=0?'disabled title="Ya no tiene saldo"':''}>✓ Ya me pagó</button>
+      <button class="btn btn-sm" onclick="regDebe('${r.id}')">⏳ Sí me debe</button>
+      <span style="flex:1"></span>
+      ${yaEnviado?`<span class="text-hint" style="font-size:11.5px">📦 Pedido en estado "${cpcEsc(ped.estado)}"</span>`:`<button class="btn btn-sm" style="border-color:#B3541E;color:#B3541E" onclick="regEnviado('${r.id}')">📦 Ya fue enviado${r.enviado_sugerido?' (sugerido)':''}</button>`}
+    </div>`;
+  } else {
+    pie=`<div class="text-hint" style="font-size:11.5px;margin-top:8px">${r.estado==='pagado'?'✅ Regularizado':'⏳ Marcado como que sí debe'} por ${cpcEsc(r.resuelto_por||'')} · ${regFmt(r.resuelto_en)}${r.enviado_marcado?' · 📦 marcado como enviado':''}
+      ${!yaEnviado&&ped?` · <a href="#" onclick="regEnviado('${r.id}');return false">📦 marcar como enviado</a>`:''}</div>`;
+  }
+  return `<div class="card" style="margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start">
+      <div><div class="font-500">${cpcEsc(r.cliente_nombre||'Sin nombre')}</div>
+        <div class="text-hint" style="font-size:11.5px">${cpcEsc(r.telefono||'')} · ${ped?`<a href="#" onclick="openPedidoModal('${ped.id}');return false">${cpcEsc(ped.numero)}</a> · ${cpcEsc(ped.estado)}`:cpcEsc(r.pedido_numero||'')}</div></div>
+      <div style="text-align:right">${match}${seg}<div style="font-size:12.5px;margin-top:4px">Saldo en sistema: <strong style="color:${saldo>0?'var(--red)':'var(--green)'}">${cpcSoles(saldo)}</strong></div></div>
+    </div>
+    <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:8px"><thead><tr><th style="text-align:left">Prenda</th><th>Talla</th><th>Color</th><th style="text-align:right">Precio</th><th style="text-align:right">Pagado</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <div style="margin-top:8px;font-size:12px;background:var(--gray-light);border-radius:8px;padding:8px 10px;line-height:1.55">
+      ${r.pago_monto?`<div>💳 Comprobante del chat: <strong>${cpcSoles(r.pago_monto)}</strong>${r.pago_fecha?' · '+regFmt(r.pago_fecha):''}${r.pago_medio?' · '+cpcEsc(r.pago_medio):''}${r.pago_operacion?' · op. '+cpcEsc(r.pago_operacion):''}${r.pago_pagador?' · '+cpcEsc(r.pago_pagador):''}</div>`:'<div>💳 No encontré comprobante en el chat.</div>'}
+      ${r.match_nota?`<div class="text-hint">🔎 ${cpcEsc(r.match_nota)}</div>`:''}
+      ${r.evidencia?`<div class="text-hint">💬 ${cpcEsc(r.evidencia)}</div>`:''}
+      ${r.envio_nota?`<div class="text-hint">📦 ${cpcEsc(r.envio_nota)}</div>`:''}
+      ${r.notas?`<div class="text-hint">📝 ${cpcEsc(r.notas)}</div>`:''}
+    </div>
+    ${pie}
+  </div>`;
+}
+async function regPagado(id){
+  const r=regData.find(x=>x.id===id); const v=regVivo[r?.pedido_id]; if(!r||!v) return toast('No encuentro el pedido');
+  const monto=parseFloat(document.getElementById('reg-m-'+id).value);
+  const fIn=document.getElementById('reg-f-'+id).value;
+  if(!(monto>0)) return toast('Pon el monto pagado');
+  if(!fIn) return toast('Pon la fecha del pago');
+  const fecha=new Date(fIn+':00-05:00').toISOString();
+  const saldo=regSaldoVivo(r);
+  if(monto>saldo+0.009 && !confirm(`El monto (${cpcSoles(monto)}) es mayor que el saldo (${cpcSoles(saldo)}). Solo se aplicará ${cpcSoles(saldo)}. ¿Continuar?`)) return;
+  if(!confirm(`Registrar pago de ${cpcSoles(Math.min(monto,saldo))} para ${r.cliente_nombre||r.telefono} (${v.pedido.numero}) con fecha ${regFmt(fecha)}?`)) return;
+  const quien=currentUser?.nombre||'admin';
+  try{
+    // Repartir entre sus prendas pendientes (la más antigua primero)
+    let resto=Math.min(monto,saldo);
+    const cambios=[];
+    for(const it of v.items){
+      if(resto<=0.009) break;
+      const falta=Math.max(0,(Number(it.precio_unitario)||0)-(Number(it.monto_pagado)||0)); if(falta<=0) continue;
+      const pone=Math.min(falta,resto); resto-=pone;
+      const nuevo=(Number(it.monto_pagado)||0)+pone;
+      cambios.push({id:it.id,monto_pagado:Math.round(nuevo*100)/100,estado_pago:nuevo>=(Number(it.precio_unitario)||0)-0.009?'confirmado':'parcial'});
+    }
+    await Promise.all(cambios.map(c=>dbPatch(`carrito_items?id=eq.${c.id}`,{monto_pagado:c.monto_pagado,estado_pago:c.estado_pago})));
+    const aplicado=Math.round((Math.min(monto,saldo)-resto)*100)/100;
+    await dbPost('pagos',{pedido_id:v.pedido.id,metodo:'Regularización'+(r.pago_medio?' ('+r.pago_medio+')':''),monto:aplicado,estado:'confirmado',confirmado_por:quien,pagado_en:fecha});
+    // Totales del pedido
+    const its2=await dbGet(`carrito_items?carrito_id=eq.${v.pedido.carrito_id}&estado_bolsa=neq.eliminado&select=precio_unitario,monto_pagado`);
+    const pagadoTot=its2.reduce((a,x)=>a+(Number(x.monto_pagado)||0),0);
+    const faltaTot=its2.reduce((a,x)=>a+Math.max(0,(Number(x.precio_unitario)||0)-(Number(x.monto_pagado)||0)),0);
+    const patchPed={monto_pagado:Math.round(pagadoTot*100)/100};
+    if(['listo_envio','pago_pendiente','pago_parcial'].includes(v.pedido.estado)) patchPed.estado=faltaTot<=0.009?'pago_completo':'pago_parcial';
+    await dbPatch(`pedidos?id=eq.${v.pedido.id}`,patchPed);
+    await registrarHistorialPedido(v.pedido.id,v.pedido.estado,patchPed.estado||v.pedido.estado,`Regularización de pago antiguo: ${cpcSoles(aplicado)} pagado el ${regFmt(fecha)}${r.pago_operacion?' · op. '+r.pago_operacion:''}`);
+    const pr={estado:'pagado',resuelto_por:quien,resuelto_en:new Date().toISOString()};
+    await dbPatch(`regularizaciones?id=eq.${id}`,pr); Object.assign(r,pr);
+    toast('✓ Pago regularizado'); await loadRegularizar();
+  }catch(e){ toast('Error: '+e.message); }
+}
+async function regDebe(id){
+  const r=regData.find(x=>x.id===id); if(!r) return;
+  const pr={estado:'debe',resuelto_por:currentUser?.nombre||'admin',resuelto_en:new Date().toISOString()};
+  try{ await dbPatch(`regularizaciones?id=eq.${id}`,pr); Object.assign(r,pr); regRender(); regActualizarBadge(); toast('Marcado: sí debe — no se cambió nada en el pedido'); }
+  catch(e){ toast('Error: '+e.message); }
+}
+async function regEnviado(id){
+  const r=regData.find(x=>x.id===id); const v=regVivo[r?.pedido_id]; if(!r||!v) return toast('No encuentro el pedido');
+  if(!REG_PRE.includes(v.pedido.estado)) return toast('Este pedido ya figura como '+v.pedido.estado);
+  if(!confirm(`¿${v.pedido.numero} de ${r.cliente_nombre||r.telefono} ya fue enviado?\n\nPasará a "en camino" y saldrá de Solicitudes urgentes y Empaquetado. No se toca el stock.`)) return;
+  try{
+    await dbPatch(`pedidos?id=eq.${v.pedido.id}`,{estado:'en_camino'});
+    if(v.pedido.cliente_id) await dbPatch(`clientes?id=eq.${v.pedido.cliente_id}`,{envio_urgente_en:null});
+    await registrarHistorialPedido(v.pedido.id,v.pedido.estado,'en_camino','Regularización: el pedido ya había sido enviado');
+    await dbPatch(`regularizaciones?id=eq.${id}`,{enviado_marcado:true}); r.enviado_marcado=true;
+    toast('📦 Marcado como enviado'); await loadRegularizar();
+  }catch(e){ toast('Error: '+e.message); }
+}
+
 // ═══════════════════════════ EMPAQUETADO ═══════════════════════════
 let EMP_COLS = false;      // true cuando carrito_items tiene bolsa_por / bolsa_en
 let empTab = 'por';        // 'por' | 'bolsa'
@@ -3141,7 +3316,7 @@ async function initApp(){
   // Carga en paralelo solo lo esencial — dashboard y catálogo para el live
   const tareas=[loadCatalogoLive(), loadStock()];
   if(currentUser.rol!=='trabajador') tareas.push(loadDashboard());
-  if(currentUser.rol==='admin') cpcActualizarBadge();
+  if(currentUser.rol==='admin') { cpcActualizarBadge(); regActualizarBadge(); }
   Promise.all(tareas);
 }
 
