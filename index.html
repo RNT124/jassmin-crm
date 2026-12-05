@@ -1643,6 +1643,11 @@ td.empty-state{padding:20px;text-align:center}
             <div class="tab" data-t="bolsa" onclick="empSetTab('bolsa')">En bolsa</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <div class="tabs" id="emp-urg" style="margin:0;border:none">
+              <div class="tab active" data-u="" onclick="empSetUrg('')">Todos</div>
+              <div class="tab" data-u="moto" onclick="empSetUrg('moto')">🚀 Urgente motorizado <span id="emp-urg-moto"></span></div>
+              <div class="tab" data-u="shalom" onclick="empSetUrg('shalom')">🚀 Urgente Shalom <span id="emp-urg-shalom"></span></div>
+            </div>
             <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre o DNI..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
             <button class="btn btn-sm" onclick="loadEmpaquetado()">↻ Actualizar</button>
           </div>
@@ -3159,6 +3164,13 @@ async function regEnviado(id){
 // ═══════════════════════════ EMPAQUETADO ═══════════════════════════
 let EMP_COLS = false;      // true cuando carrito_items tiene bolsa_por / bolsa_en
 let empTab = 'por';        // 'por' | 'bolsa'
+let empUrg = '';           // '' | 'moto' | 'shalom'
+function empUrgTipo(c){ if(!c||!c.envio_urgente_en) return ''; const t=(c.tipo_envio_preferido||'').toLowerCase(); return t.startsWith('shalom')?'shalom':(t.startsWith('motorizado')?'moto':'otro'); }
+function empSetUrg(u){
+  empUrg=u;
+  document.querySelectorAll('#emp-urg .tab').forEach(x=>x.classList.toggle('active',x.dataset.u===u));
+  empRender();
+}
 let empData = [];          // [{pedido, cliente, items:[...]}]
 async function empDetectarCols(){
   try { await dbGet('carrito_items?select=bolsa_en,bolsa_por&limit=1'); EMP_COLS = true; } catch(e){ EMP_COLS = false; }
@@ -3184,7 +3196,7 @@ async function loadEmpaquetado(){
   box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
   try {
     await empDetectarCols();
-    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en)&order=creado_en.asc&limit=1000');
+    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en,tipo_envio_preferido)&order=creado_en.asc&limit=1000');
     const ids = peds.map(p=>p.carrito_id).filter(Boolean);
     let items = [];
     if(ids.length){
@@ -3218,7 +3230,11 @@ function empRender(){
   const set=(id,v)=>{const e=document.getElementById(id); if(e) e.textContent=v;};
   set('emp-m-pend',nPend); set('emp-m-pend-c',cPend+' clientas'); set('emp-m-bolsa',nBolsa); set('emp-m-bolsa-c',cBolsa+' bolsas');
   const bd=document.getElementById('badge-empaquetado'); if(bd){ bd.textContent=nPend; bd.style.display=nPend?'inline-block':'none'; }
+  const tieneTab = g=>g.items.some(empTab==='por'?pend:(it=>!pend(it)));
+  const cnt={moto:0,shalom:0}; empData.forEach(g=>{ const u=empUrgTipo(g.cliente); if(cnt[u]!==undefined && tieneTab(g)) cnt[u]++; });
+  set('emp-urg-moto','('+cnt.moto+')'); set('emp-urg-shalom','('+cnt.shalom+')');
   let lista = empData.filter(g=>{
+    if(empUrg && empUrgTipo(g.cliente)!==empUrg) return false;
     if(q){ const h=lvrNorm((g.cliente.nombre||'')+' '+(g.cliente.telefono||'')+' '+(g.cliente.dni||'')); if(!h.includes(q)) return false; }
     return g.items.some(empTab==='por'?pend:(it=>!pend(it)));
   });
@@ -3235,14 +3251,15 @@ function empRender(){
     });
   }
   if(!lista.length){
-    box.innerHTML=`<div class="card" style="text-align:center;padding:36px;color:var(--text3)">${empTab==='por'?'🎉 No hay prendas pendientes de empaquetar':'Aún no hay bolsas armadas'}</div>`;
+    box.innerHTML=`<div class="card" style="text-align:center;padding:36px;color:var(--text3)">${empUrg?'No hay urgentes de este tipo en esta pestaña':(empTab==='por'?'🎉 No hay prendas pendientes de empaquetar':'Aún no hay bolsas armadas')}</div>`;
     return;
   }
   box.innerHTML = lista.map(g=>{
     const pg=empPago(g), c=g.cliente;
     const pendientes=g.items.filter(pend), enBolsa=g.items.filter(i=>!pend(i));
     const mostrar = empTab==='por' ? pendientes : enBolsa;
-    const urg = c.envio_urgente_en ? '<span class="badge" style="background:#FFE8CC;color:#B3541E">🚀 Urgente</span>' : '';
+    const ut = empUrgTipo(c);
+    const urg = c.envio_urgente_en ? '<span class="badge" style="background:#FFE8CC;color:#B3541E">🚀 Urgente'+(ut==='moto'?' · Motorizado':ut==='shalom'?' · Shalom':'')+'</span>' : '';
     const env = g.pedido.tipo_envio ? `<span class="badge badge-gray">${lvrEsc(g.pedido.tipo_envio)}</span>` : '';
     const filas = mostrar.map(it=>{
       const nom=lvrEsc(it.prendas?.nombre||'Prenda');
