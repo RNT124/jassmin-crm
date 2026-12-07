@@ -2397,6 +2397,9 @@ const USERS = {
 const PAGO_DIA_COMPLETO = 40;
 const PAGO_MEDIO_DIA = 25;
 function esTrabajador(){ return !!(currentUser && currentUser.rol==='trabajador'); }
+// Usuarios (además del admin) que pueden validar la bandeja "Compras por confirmar"
+const PUEDEN_CONFIRMAR_COMPRAS=['micaela'];
+function puedeConfirmarCompras(){ return !!(currentUser && (currentUser.rol==='admin' || PUEDEN_CONFIRMAR_COMPRAS.includes(currentUser.key))); }
 function ocultarMontosCortes(){ return esTrabajador(); }
 
 let currentUser = null;
@@ -2474,7 +2477,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-catalogo').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-stock').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-config').style.display='none';
-  if(currentUser.rol!=='admin') document.getElementById('sb-porconfirmar').style.display='none';
+  if(!puedeConfirmarCompras()) document.getElementById('sb-porconfirmar').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-regularizar').style.display='none';
   if(currentUser.rol!=='admin' && currentUser.key!=='micaela') document.getElementById('sb-item-brasil').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-admin-section').style.display='none';
@@ -2558,7 +2561,7 @@ function nav(page, el){
   if(page==='inventario') loadInventarioHistorial();
   if(page==='brasil') brTab(brTabActual);
   if(page==='boletas') shInit();
-  if(page==='porconfirmar') loadPorConfirmar();
+  if(page==='porconfirmar'){ if(!puedeConfirmarCompras()){ toast('No tienes acceso a esta sección'); return; } loadPorConfirmar(); }
   if(page==='regularizar') loadRegularizar();
 }
 
@@ -2969,7 +2972,7 @@ async function cpcConfirmar(id, silencioso){
     // 5) Historial del pedido + cerrar la compra en la bandeja
     if(pedido){
       const est=(await dbGet(`pedidos?id=eq.${pedido.id}&select=estado`))[0]?.estado||pedido.estado;
-      await registrarHistorialPedido(pedido.id,est,est,`Compra de WhatsApp confirmada (armada por ${c.creado_por||'Claude'}${c.lote?', lote '+c.lote:''}) · ${d.faltaCount} prenda(s) nueva(s)${d.yaCount?', '+d.yaCount+' ya estaban':''} · Yape ${cpcSoles(yape)}${c.yape_operacion?' op. '+c.yape_operacion:''}`);
+      await registrarHistorialPedido(pedido.id,est,est,`Compra de WhatsApp confirmada por ${quien} (armada por ${c.creado_por||'Claude'}${c.lote?', lote '+c.lote:''}) · ${d.faltaCount} prenda(s) nueva(s)${d.yaCount?', '+d.yaCount+' ya estaban':''} · Yape ${cpcSoles(yape)}${c.yape_operacion?' op. '+c.yape_operacion:''}`);
     }
     // Dejar la pantalla de Registro live limpia (se usó por dentro)
     try{ hideClientCard(); currentLiveClient=null; currentPedidoActivo=null; currentCarritoId=null; liveCart=[]; }catch(e){}
@@ -3340,6 +3343,7 @@ async function initApp(){
   const tareas=[loadCatalogoLive(), loadStock()];
   if(currentUser.rol!=='trabajador') tareas.push(loadDashboard());
   if(currentUser.rol==='admin') { cpcActualizarBadge(); regActualizarBadge(); }
+  else if(puedeConfirmarCompras()) cpcActualizarBadge();
   Promise.all(tareas);
 }
 
