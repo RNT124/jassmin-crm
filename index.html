@@ -1337,6 +1337,11 @@ td.empty-state{padding:20px;text-align:center}
         <div style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <input id="cortes-search" type="text" placeholder="🔍 Buscar por celular, nombre o DNI..." style="flex:1;min-width:200px;max-width:320px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px" oninput="filtrarCortes(this.value)">
           <button class="btn btn-sm" id="btn-cortes-pendientes" onclick="toggleCortesPendientes()">💰 Ver pendientes de pago</button>
+          <label id="cortes-sel-todos-wrap" style="display:none;align-items:center;gap:6px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="cortes-sel-todos" onchange="cortesSelTodos(this.checked)" style="width:16px;height:16px"> Seleccionar todos los visibles</label>
+        </div>
+        <div id="cortes-bulk" style="display:none;position:sticky;bottom:10px;z-index:20;background:#fff;border:1px solid var(--border);box-shadow:0 4px 16px rgba(0,0,0,.12);border-radius:12px;padding:10px 14px;margin-bottom:12px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span id="cortes-bulk-txt" style="font-size:13px;font-weight:500"></span>
+          <span style="display:flex;gap:8px"><button class="btn btn-sm" onclick="cortesSelTodos(false)">Quitar selección</button><button class="btn btn-sm btn-primary" onclick="abrirValidarLote()">✅ Validar seleccionados</button></span>
         </div>
         <div id="cortes-lista"><div class="loading">Cargando...</div></div>
       </div>
@@ -2063,6 +2068,21 @@ td.empty-state{padding:20px;text-align:center}
     <div class="modal-footer">
       <button class="btn btn-sm" onclick="closeModal('modal-pago-cliente')">Cancelar</button>
       <button class="btn btn-primary btn-sm" onclick="confirmarPagoCliente()">Confirmar pago</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pago-lote">
+  <div class="modal">
+    <div class="modal-title">Validar varios pagos</div>
+    <div id="mplote-info" style="background:var(--gray-light);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;font-size:12px;max-height:260px;overflow:auto"></div>
+    <div class="form-row"><label class="form-label">Método</label>
+      <select id="mplote-metodo"><option>Yape</option><option>Plin</option><option>Transferencia</option></select>
+    </div>
+    <div class="text-hint" style="font-size:11.5px;margin-top:-6px;margin-bottom:10px">Cada pedido se valida por lo que le falta, completo. Para pagos parciales usa el botón de cada pedido.</div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('modal-pago-lote')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="mplote-ok" onclick="confirmarValidarLote()">Confirmar</button>
     </div>
   </div>
 </div>
@@ -8392,7 +8412,65 @@ function filtrarCortes(q){
     const pasaTexto = !q || card.dataset.tel.includes(q);
     const pasaPendiente = !cortesSoloPendientes || card.dataset.falta==='1';
     card.style.display = (pasaTexto && pasaPendiente) ? '' : 'none';
+    if(card.style.display==='none') card.querySelectorAll('.corte-lote').forEach(c=>c.checked=false);
   });
+  if(typeof cortesActualizarLote==='function') cortesActualizarLote();
+}
+function cortesPuedeLote(){ return !!(currentUser && currentUser.rol==='admin'); }
+function cortesLoteSel(){ return [...document.querySelectorAll('#cortes-lista .corte-lote:checked')]; }
+function cortesActualizarLote(){
+  const sel=cortesLoteSel(), bar=document.getElementById('cortes-bulk'); if(!bar) return;
+  const tot=sel.reduce((a,c)=>a+parseFloat(c.dataset.falta||0),0);
+  bar.style.display=sel.length?'flex':'none';
+  document.getElementById('cortes-bulk-txt').textContent=sel.length+' pedido'+(sel.length!==1?'s':'')+' · S/ '+tot.toFixed(0);
+}
+function cortesSelTodos(v){
+  document.querySelectorAll('#cortes-lista .corte-lote').forEach(c=>{ const card=c.closest('[data-tel]'); c.checked = v && (!card || card.style.display!=='none'); });
+  const st=document.getElementById('cortes-sel-todos'); if(st) st.checked=!!v;
+  cortesActualizarLote();
+}
+function abrirValidarLote(){
+  if(!cortesPuedeLote()) return;
+  const sel=cortesLoteSel(); if(!sel.length){ toast('Selecciona al menos un pedido'); return; }
+  let tot=0;
+  const filas=sel.map(c=>{ const g=DB_cortesPorCliente[c.dataset.pk]||{}; const f=parseFloat(c.dataset.falta||0); tot+=f;
+    return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)"><span>${lvrEsc(g.nombre||'')} <span class="text-hint">${lvrEsc(g.numero||'')}</span></span><strong>S/ ${f.toFixed(2)}</strong></div>`; }).join('');
+  document.getElementById('mplote-info').innerHTML=filas+`<div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span>Total · ${sel.length} pedido${sel.length!==1?'s':''}</span><strong>S/ ${tot.toFixed(2)}</strong></div>`;
+  document.getElementById('mplote-metodo').value='Yape';
+  document.getElementById('modal-pago-lote').classList.add('open');
+}
+async function confirmarValidarLote(){
+  if(!cortesPuedeLote()) return;
+  const sel=cortesLoteSel(); if(!sel.length) return;
+  const metodo=document.getElementById('mplote-metodo').value;
+  const btn=document.getElementById('mplote-ok'); btn.disabled=true; const txt=btn.textContent; btn.textContent='Validando…';
+  let ok=0; const fallos=[];
+  for(const c of sel){
+    const g=DB_cortesPorCliente[c.dataset.pk]; if(!g) continue;
+    try{
+      const pend=g.items.filter(it=>((it.precio_unitario||0)-(it.monto_pagado||0))>0.009);
+      if(!pend.length) continue;
+      const aplicado=pend.reduce((a,it)=>a+((it.precio_unitario||0)-(it.monto_pagado||0)),0);
+      await Promise.all(pend.map(it=>dbPatch(`carrito_items?id=eq.${it.id}`,{monto_pagado:it.precio_unitario||0,estado_pago:'confirmado'})));
+      const carritoId=pend[0].carrito_id;
+      const todos=await dbGet(`carrito_items?carrito_id=eq.${carritoId}&estado_bolsa=neq.eliminado&select=monto_pagado`);
+      const pagado=todos.reduce((a,it)=>a+(it.monto_pagado||0),0);
+      const peds=await dbGet(`pedidos?carrito_id=eq.${carritoId}&order=creado_en.desc&limit=1&select=*`);
+      if(peds.length){
+        const ped=peds[0], antes=ped.estado; let nuevo=antes;
+        if(['acumulando','listo_envio','pago_pendiente','pago_parcial'].includes(antes) && pagado>=montoRequeridoPedido(ped)) nuevo='pago_completo';
+        await dbPatch(`pedidos?id=eq.${ped.id}`,{monto_pagado:pagado,estado:nuevo});
+        if(nuevo!==antes) await registrarHistorialPedido(ped.id,antes,nuevo,'Pago validado en lote (Cortes de pago)');
+        await dbPost('pagos',{pedido_id:ped.id,metodo,monto:aplicado,estado:'confirmado',confirmado_por:currentUser?.nombre||'admin'});
+      }
+      ok++;
+    }catch(e){ fallos.push((g.numero||g.nombre||'?')+': '+e.message); }
+  }
+  btn.disabled=false; btn.textContent=txt;
+  closeModal('modal-pago-lote');
+  toast(fallos.length?`⚠️ ${ok} validados, ${fallos.length} con error: ${fallos.join(' · ')}`:`✓ ${ok} pago${ok!==1?'s':''} validado${ok!==1?'s':''}`);
+  loadCortes(corteFiltro);
+  try{ loadPedidos(pedidoFiltro); loadCarritos(); loadDashboard(); }catch(e){}
 }
 
 function toggleCortesPendientes(){
@@ -8531,7 +8609,7 @@ async function loadCortes(f){
               <span class="badge ${conDeuda?'badge-danger':'badge-gray'}" style="margin-left:6px">${conDeuda?'⚠️ '+(ESTADO_LBL[pd.estado]||pd.estado||'sin pedido')+' con deuda':(ESTADO_LBL[pd.estado]||pd.estado)}</span>
               <span style="font-size:12px;color:var(--text3);margin-left:6px">${n} prenda${n!==1?'s':''}</span></div>
             ${ocultaMonto?'':(pd.falta>0.009
-              ? `<button class="btn btn-sm btn-primary" onclick="abrirPagoCliente('${key_escape(pd.pk)}')">💰 Validar pago (S/${pd.falta.toFixed(0)})</button>`
+              ? `<span style="display:flex;align-items:center;gap:8px">${cortesPuedeLote()?`<input type="checkbox" class="corte-lote" data-pk="${lvrEsc(pd.pk)}" data-falta="${pd.falta}" onchange="cortesActualizarLote()" style="width:18px;height:18px;cursor:pointer" title="Seleccionar para validar en lote">`:''}<button class="btn btn-sm btn-primary" onclick="abrirPagoCliente('${key_escape(pd.pk)}')">💰 Validar pago (S/${pd.falta.toFixed(0)})</button></span>`
               : `<span class="badge badge-ok" style="padding:6px 12px;font-size:12px">✓ Pagado</span>`)}
           </div>
           ${ocultaMonto?'':`<div style="display:flex;gap:16px;margin-top:6px;font-size:12.5px;flex-wrap:wrap">
@@ -8552,6 +8630,9 @@ async function loadCortes(f){
       </div>`;
     }).join('') || `<div class="card" style="text-align:center;padding:28px"><div style="font-size:28px;margin-bottom:8px">✅</div><div style="font-weight:500">No hay pedidos activos en este período</div></div>`;
     filtrarCortes(document.getElementById('cortes-search')?.value||'');
+    const w=document.getElementById('cortes-sel-todos-wrap'); if(w) w.style.display=(cortesPuedeLote()&&!ocultaMonto)?'flex':'none';
+    const st=document.getElementById('cortes-sel-todos'); if(st) st.checked=false;
+    cortesActualizarLote();
   } catch(e){ document.getElementById('cortes-lista').innerHTML=`<div style="color:var(--red);font-size:12px;padding:12px">Error: ${e.message}</div>`; }
 }
 
