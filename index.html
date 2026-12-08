@@ -5043,7 +5043,7 @@ async function loadUrgentes(){
   urgentesCopyData = {};
   try {
     await autoDespacharPredespachados();
-    const clientes = await dbGet('clientes?envio_urgente_en=not.is.null&select=id,nombre,telefono,dni,talla,distrito,direccion,referencia,tipo_envio_preferido,envio_urgente_en&order=envio_urgente_en.asc');
+    const clientes = await dbGet('clientes?envio_urgente_en=not.is.null&select=id,nombre,telefono,dni,talla,distrito,direccion,referencia,tipo_envio_preferido,envio_urgente_en,shalom_agencia&order=envio_urgente_en.asc');
 
     const badge = document.getElementById('badge-urgentes');
     if(clientes.length>0){ badge.textContent=clientes.length; badge.style.display='inline-block'; }
@@ -7293,7 +7293,10 @@ async function abrirExcelShalomPro(lista){
     const k = (c.telefono||'')+'|'+(c.dni||'');
     if(vistos.has(k)) return; vistos.add(k);
     const clave = shProClave(c);
-    const deClienta = c.shalom_agencia && SHALOM_PRO_DESTINOS.includes(c.shalom_agencia) ? c.shalom_agencia : '';
+    // Agencia de la clienta: la que eligió en el formulario o, si no, el nombre antes del " — " en su dirección (comparación sin tildes/espacios)
+    const nk = x=>agNorm(x).replace(/\s+/g,' ').trim();
+    const buscarPro = x=>{ const k=nk(x); return k ? (SHALOM_PRO_DESTINOS.find(d=>nk(d)===k)||'') : ''; };
+    const deClienta = buscarPro(c.shalom_agencia) || buscarPro(String(c.direccion||'').split(' — ')[0]);
     const guardado = deClienta || (shProMapa[clave] && SHALOM_PRO_DESTINOS.includes(shProMapa[clave]) ? shProMapa[clave] : '');
     const sug = deClienta ? [] : shProSugerir(c);
     shProFilas.push({...c, clave, sug, destino: guardado, guardado: !!guardado, deClienta: !!deClienta});
