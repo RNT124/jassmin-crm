@@ -2457,11 +2457,11 @@ let DB = {
   ]
 };
 
-const ESTADOS_ORDEN = ['pago_pendiente','pago_parcial','pago_completo','empaquetado','en_camino','entregado'];
-const ESTADOS_LABEL = { acumulando:'Acumulando', listo_envio:'Listo para envío', pago_pendiente:'Pendiente pago', pago_parcial:'Pago parcial', pago_completo:'Pago completo', empaquetado:'Empaquetado', en_camino:'En camino', entregado:'Entregado' };
-const ESTADOS_BADGE = { acumulando:'badge-gray', listo_envio:'badge-warn', pago_pendiente:'badge-danger', pago_parcial:'badge-warn', pago_completo:'badge-ok', empaquetado:'badge-info', en_camino:'badge-pink', entregado:'badge-gray' };
-const ESTADOS_ACTION = { acumulando:'', listo_envio:'', pago_pendiente:'', pago_parcial:'', pago_completo:'Marcar empaquetado', empaquetado:'Registrar despacho', en_camino:'Confirmar entrega', entregado:null };
-const ESTADOS_NEXT = { acumulando:'', listo_envio:'', pago_pendiente:'', pago_parcial:'', pago_completo:'empaquetado', empaquetado:'en_camino', en_camino:'entregado' };
+const ESTADOS_ORDEN = ['pago_pendiente','pago_parcial','pago_completo','empaquetado','pre_despachado','en_camino','entregado'];
+const ESTADOS_LABEL = { acumulando:'Acumulando', listo_envio:'Listo para envío', pago_pendiente:'Pendiente pago', pago_parcial:'Pago parcial', pago_completo:'Pago completo', empaquetado:'Empaquetado', pre_despachado:'Pre-despachado', en_camino:'En camino', entregado:'Entregado' };
+const ESTADOS_BADGE = { acumulando:'badge-gray', listo_envio:'badge-warn', pago_pendiente:'badge-danger', pago_parcial:'badge-warn', pago_completo:'badge-ok', empaquetado:'badge-info', pre_despachado:'badge-info', en_camino:'badge-pink', entregado:'badge-gray' };
+const ESTADOS_ACTION = { acumulando:'', listo_envio:'', pago_pendiente:'', pago_parcial:'', pago_completo:'Marcar empaquetado', empaquetado:'Registrar despacho', pre_despachado:'Registrar despacho', en_camino:'Confirmar entrega', entregado:null };
+const ESTADOS_NEXT = { acumulando:'', listo_envio:'', pago_pendiente:'', pago_parcial:'', pago_completo:'empaquetado', empaquetado:'en_camino', pre_despachado:'en_camino', en_camino:'entregado' };
 
 // Motorizado: el envío se cobra contra entrega, no se exige pagado para despachar
 // (salvo que la clienta lo haya pagado por adelantado — envio_pagado=true).
@@ -3035,7 +3035,7 @@ async function cpcConfirmarTodas(){
 let regData = [];
 let regFiltro = 'urgente_shalom';
 let regVivo = {};   // pedido_id -> {pedido, items}
-const REG_PRE = ['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado'];
+const REG_PRE = ['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado','pre_despachado'];
 
 async function regActualizarBadge(){
   try{ const r=await dbGet('regularizaciones?estado=eq.pendiente&select=id'); const b=document.getElementById('badge-regularizar'); if(b){ b.textContent=r.length; b.style.display=r.length?'inline-block':'none'; } }catch(e){}
@@ -3219,7 +3219,7 @@ async function loadEmpaquetado(){
   box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
   try {
     await empDetectarCols();
-    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en,tipo_envio_preferido)&order=creado_en.asc&limit=1000');
+    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado,pre_despachado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en,tipo_envio_preferido)&order=creado_en.asc&limit=1000');
     const ids = peds.map(p=>p.carrito_id).filter(Boolean);
     let items = [];
     if(ids.length){
@@ -3232,6 +3232,7 @@ async function loadEmpaquetado(){
     const porCarrito={};
     items.forEach(it=>{ (porCarrito[it.carrito_id]=porCarrito[it.carrito_id]||[]).push(it); });
     empData = peds.map(p=>({pedido:p, cliente:p.clientes||{}, items:porCarrito[p.carrito_id]||[]})).filter(g=>g.items.length);
+    for(const g of empData){ if(['pago_completo','empaquetado','pre_despachado'].includes(g.pedido.estado)) await empSyncGrupo(g); }
     empRender();
   } catch(e){
     box.innerHTML=`<div class="text-hint text-sm" style="padding:20px;color:var(--red)">No se pudo cargar: ${lvrEsc(e.message)}</div>`;
@@ -3311,12 +3312,78 @@ function empRender(){
     return `<div class="card emp-card ${cls}"><div class="emp-head"><div><div style="font-weight:600;font-size:15px">${lvrEsc(c.nombre||'Sin nombre')}</div><div class="text-hint" style="font-size:12px">${lvrEsc(c.telefono||'')}${c.distrito?' · '+lvrEsc(c.distrito):''}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${urg}${env}<span class="badge ${pg.cls}">${pg.txt}</span></div></div><div class="emp-prog"><span><strong>${enBolsa.length} de ${tot}</strong> en bolsa</span><div class="emp-bar"><i style="width:${pct}%"></i></div></div><div class="emp-row emp-th"><div>Prenda</div><div>Talla</div><div>Color</div><div style="text-align:right">Precio</div><div></div></div>${filas}${pie?`<div class="emp-foot">${pie}</div>`:''}</div>`;
   }).join('');
 }
+// ═══ Bolsa ↔ estado del pedido ═══
+// pago_completo + bolsa completa → empaquetado.  empaquetado/pre_despachado + bolsa incompleta → pago_completo.
+function bolsaCompleta(items){ const v=(items||[]).filter(i=>i.estado_bolsa!=='eliminado'); return v.length>0 && v.every(i=>i.estado_bolsa==='en_bolsa' && !i.preventa); }
+async function syncEstadoBolsa(ped, items){
+  if(!ped||!ped.id) return ped&&ped.estado;
+  const completa=bolsaCompleta(items);
+  let nuevo=null, nota='';
+  if(ped.estado==='pago_completo' && completa){ nuevo='empaquetado'; nota='Bolsa completa (automático)'; }
+  else if(['empaquetado','pre_despachado'].includes(ped.estado) && !completa){ nuevo='pago_completo'; nota='Faltan prendas en la bolsa (automático)'; }
+  if(!nuevo) return ped.estado;
+  const patch={estado:nuevo}; if(ped.estado==='pre_despachado') patch.predespacho_en=null;
+  try{
+    await dbPatch(`pedidos?id=eq.${ped.id}&estado=eq.${ped.estado}`,patch);
+    await registrarHistorialPedido(ped.id,ped.estado,nuevo,nota);
+    ped.estado=nuevo; if(patch.predespacho_en===null) ped.predespacho_en=null;
+  }catch(e){ console.warn('syncEstadoBolsa',e.message); }
+  return ped.estado;
+}
+async function empSyncGrupo(g){ if(g) await syncEstadoBolsa(g.pedido, g.items); }
+
+// ═══ Pre-despacho (Excel Shalom PRO / motorizado) ═══
+async function marcarPredespachados(ids){
+  const ahora=new Date().toISOString(); let n=0;
+  for(const id of ids){
+    try{
+      await dbPatch(`pedidos?id=eq.${id}&estado=eq.empaquetado`,{estado:'pre_despachado',predespacho_en:ahora});
+      await registrarHistorialPedido(id,'empaquetado','pre_despachado','Incluido en Excel de despacho');
+      n++;
+    }catch(e){ console.warn('predespacho',id,e.message); }
+  }
+  if(n) toast('🟣 '+n+' pedido'+(n!==1?'s':'')+' marcado'+(n!==1?'s':'')+' como pre-despachado'+(n!==1?'s':''));
+  if(typeof loadUrgentes==='function') loadUrgentes();
+}
+async function despacharPredespachado(id, auto){
+  const r=await dbGet(`pedidos?id=eq.${id}&select=id,estado,cliente_id,predespacho_en`);
+  const p=r&&r[0]; if(!p||p.estado!=='pre_despachado') return false;
+  await dbPatch(`pedidos?id=eq.${id}&estado=eq.pre_despachado`,{estado:'en_camino',despachado_en:p.predespacho_en||new Date().toISOString()});
+  await registrarHistorialPedido(id,'pre_despachado','en_camino',auto?'Despacho automático (24 h después del Excel)':'Despacho confirmado (fecha del Excel)');
+  try{ if(p.cliente_id) await dbPatch(`clientes?id=eq.${p.cliente_id}`,{envio_urgente_en:null}); }catch(e){}
+  return true;
+}
+async function urgDespacharYa(id){
+  if(!confirm('¿Marcar este pedido como EN CAMINO ahora? (se usa la fecha del Excel como fecha de despacho)')) return;
+  try{ await despacharPredespachado(id,false); toast('🚚 Despachado'); loadUrgentes(); }catch(e){ toast('Error: '+e.message); }
+}
+async function urgVolverEmpaquetado(id){
+  if(!confirm('¿Este pedido no salió? Vuelve a "Empaquetado" para incluirlo en el Excel del siguiente día.')) return;
+  try{
+    await dbPatch(`pedidos?id=eq.${id}&estado=eq.pre_despachado`,{estado:'empaquetado',predespacho_en:null});
+    await registrarHistorialPedido(id,'pre_despachado','empaquetado','No salió ese día — vuelve a empaquetado');
+    toast('⏪ Volvió a empaquetado'); loadUrgentes();
+  }catch(e){ toast('Error: '+e.message); }
+}
+let autoDespachoCorriendo=false;
+async function autoDespacharPredespachados(){
+  if(autoDespachoCorriendo) return; autoDespachoCorriendo=true;
+  try{
+    const lim=new Date(Date.now()-24*3600*1000).toISOString();
+    const r=await dbGet(`pedidos?estado=eq.pre_despachado&predespacho_en=lt.${encodeURIComponent(lim)}&select=id`);
+    let n=0; for(const p of (r||[])){ try{ if(await despacharPredespachado(p.id,true)) n++; }catch(e){} }
+    if(n) toast('🚚 '+n+' pedido'+(n!==1?'s':'')+' pre-despachado'+(n!==1?'s':'')+' pasaron a En camino (24 h)');
+  }catch(e){ console.warn('autoDespacho',e.message); }
+  autoDespachoCorriendo=false;
+}
+
 async function empMeter(itemId, enBolsa){
   const it=empData.flatMap(g=>g.items).find(x=>x.id===itemId); if(!it) return;
   try {
     const patch=bolsaPatch(enBolsa);
     await dbPatch(`carrito_items?id=eq.${itemId}`,patch);
     Object.assign(it,patch);
+    await empSyncGrupo(empData.find(g=>g.items.includes(it)));
     empRender();
   } catch(e){ toast('Error: '+e.message); }
 }
@@ -3352,6 +3419,7 @@ async function empMeterTodo(pedidoId){
     const patch=bolsaPatch(true);
     await dbPatch(`carrito_items?id=in.(${its.map(i=>i.id).join(',')})`,patch);
     its.forEach(i=>Object.assign(i,patch));
+    await empSyncGrupo(g);
     empRender();
     toast('✓ '+its.length+' prendas a la bolsa');
   } catch(e){ toast('Error: '+e.message); }
@@ -3365,6 +3433,7 @@ async function initApp(){
   if(currentUser.rol==='admin') { cpcActualizarBadge(); regActualizarBadge(); }
   else if(puedeConfirmarCompras()) cpcActualizarBadge();
   Promise.all(tareas);
+  autoDespacharPredespachados();
 }
 
 async function loadDashboard(){
@@ -3466,7 +3535,7 @@ async function loadDashboard(){
     // ── Kanban / pipeline (snapshot actual, no depende del período) ──
     const acumulando = pedidos.filter(p=>p.estado==='acumulando').length;
     const porCobrarCount = activos.filter(p=>['pago_pendiente','pago_parcial'].includes(p.estado)).length;
-    const preparando = activos.filter(p=>['pago_completo','listo_envio','empaquetado'].includes(p.estado)).length;
+    const preparando = activos.filter(p=>['pago_completo','listo_envio','empaquetado','pre_despachado'].includes(p.estado)).length;
     const enCamino = activos.filter(p=>p.estado==='en_camino').length;
     document.getElementById('db-kanban').innerHTML=`
       <div class="kcol"><div class="kcol-title">Acumulando</div><div class="kcol-num">${acumulando}</div><div class="kcol-lbl">en el carrito</div></div>
@@ -4746,14 +4815,29 @@ async function urgMarcarImpresas(marcar){
     loadUrgentes();
   }catch(e){ toast('Error: '+e.message); }
 }
-function urgExportarExcel(){
+async function urgExportarExcel(){
   const ids=[...document.querySelectorAll('.urg-check:checked')].map(c=>c.dataset.id);
   if(!ids.length){ toast('Selecciona al menos una clienta'); return; }
-  const lista=ids.map(id=>urgData[id]).filter(Boolean);
+  let lista=ids.map(id=>urgData[id]).filter(Boolean);
   const esSh=x=>(x.cl.tipo_envio_preferido||'').startsWith('shalom');
+  if(lista.some(esSh)&&lista.some(x=>!esSh(x))){ toast('⚠️ Selecciona solo Motorizado o solo Shalom para exportar el Excel (cada uno tiene su formato)'); return; }
+  // Solo pedidos empaquetados (bolsa completa + pagado). Los pre-despachados se pueden volver a bajar.
+  const listo=x=>['empaquetado','pre_despachado'].includes(x.ped.estado);
+  const noListos=lista.filter(x=>!listo(x));
+  if(noListos.length){
+    const motivo=x=>{ const n=(x.items||[]).length, b=x.enBolsa||0;
+      if(['acumulando','pago_pendiente','pago_parcial','listo_envio'].includes(x.ped.estado)) return (b<n?`falta empaquetar (${b}/${n}) y `:'')+'falta pago';
+      if(x.ped.estado==='pago_completo') return `no está empaquetado (${b}/${n} en bolsa)`;
+      return 'estado: '+(ESTADOS_LABEL[x.ped.estado]||x.ped.estado); };
+    const txt=noListos.map(x=>`• ${x.ped.numero||'(sin pedido)'} ${x.cl.nombre||''}: ${motivo(x)}`).join('\n');
+    const ok=lista.length-noListos.length;
+    if(!ok){ alert('Ningún pedido seleccionado está listo:\n\n'+txt); return; }
+    if(!confirm(`Estos pedidos NO están listos y no entran en el Excel:\n\n${txt}\n\n¿Generar el Excel solo con los ${ok} listo${ok!==1?'s':''}?`)) return;
+    lista=lista.filter(listo);
+  }
+  const idsPre=lista.filter(x=>x.ped.estado==='empaquetado').map(x=>x.ped.id);
   const sh=lista.filter(esSh), mo=lista.filter(x=>!esSh(x));
-  if(sh.length&&mo.length){ toast('⚠️ Selecciona solo Motorizado o solo Shalom para exportar el Excel (cada uno tiene su formato)'); return; }
-  if(sh.length){ abrirExcelShalomPro(sh.map(x=>x.cl)); return; }
+  if(sh.length){ await abrirExcelShalomPro(sh.map(x=>x.cl)); shProDespues=()=>marcarPredespachados(idsPre); return; }
   const hoy=new Date();
   const datos=[
     ['','','','','','','','','','',''],
@@ -4771,6 +4855,7 @@ function urgExportarExcel(){
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Hoja 1');
   XLSX.writeFile(wb,'urgentes-motorizado-'+hoy.toISOString().slice(0,10)+'.xlsx');
   toast('✓ Excel descargado — '+mo.length+' pedido(s)');
+  await marcarPredespachados(idsPre);
 }
 async function urgImprimirEtiquetas(){
   const ids=[...document.querySelectorAll('.urg-check:checked')].map(c=>c.dataset.id);
@@ -4792,7 +4877,7 @@ function actualizarBulkUrgentes(){
   if(!bar) return;
   const vis=[...document.querySelectorAll('.urg-check')].filter(c=>c.closest('.card').style.display!=='none');
   const all=document.getElementById('urg-all'); if(all) all.checked = vis.length>0 && vis.every(c=>c.checked);
-  const nEmp=[...checks].filter(c=>c.dataset.estado==='empaquetado').length;
+  const nEmp=[...checks].filter(c=>['empaquetado','pre_despachado'].includes(c.dataset.estado)).length;
   const bd=document.getElementById('urg-btn-desp'); if(bd) bd.textContent='🚚 Registrar despacho ('+nEmp+' empaquetado'+(nEmp!==1?'s':'')+')';
   if(checks.length>0){
     bar.style.display='flex';
@@ -4804,7 +4889,7 @@ function actualizarBulkUrgentes(){
 
 async function bulkRegistrarDespacho(){
   const marcados = [...document.querySelectorAll('.urg-check:checked')];
-  const ids = marcados.filter(c=>c.dataset.estado==='empaquetado').map(c=>c.dataset.id);
+  const ids = marcados.filter(c=>['empaquetado','pre_despachado'].includes(c.dataset.estado)).map(c=>c.dataset.id);
   const ign = marcados.length-ids.length;
   if(!ids.length){ toast('Ninguna de las seleccionadas está en Empaquetado'); return; }
   if(ign) toast('ℹ️ '+ign+' seleccionada'+(ign!==1?'s':'')+' no está'+(ign!==1?'n':'')+' empaquetada'+(ign!==1?'s':'')+' y se ignora'+(ign!==1?'n':''));
@@ -4840,8 +4925,9 @@ async function bulkRegistrarDespacho(){
   toast('⏳ Registrando despacho...');
   try {
     for(const id of idsFinal){
-      await dbPatch(`pedidos?id=eq.${id}`, {estado:'en_camino', courier_codigo:codigo});
-      await registrarHistorialPedido(id, 'empaquetado', 'en_camino', 'Despacho masivo desde Solicitudes urgentes');
+      const antes=(marcados.find(c=>c.dataset.id===id)||{}).dataset?.estado||'empaquetado';
+      await dbPatch(`pedidos?id=eq.${id}`, {estado:'en_camino', courier_codigo:codigo, despachado_en:new Date().toISOString()});
+      await registrarHistorialPedido(id, antes, 'en_camino', 'Despacho masivo desde Solicitudes urgentes');
       try {
         const pedRow = await dbGet(`pedidos?id=eq.${id}&select=cliente_id`);
         if(pedRow[0]?.cliente_id) await dbPatch(`clientes?id=eq.${pedRow[0].cliente_id}`,{envio_urgente_en:null});
@@ -4857,6 +4943,7 @@ async function loadUrgentes(){
   document.getElementById('urgentes-lista').innerHTML='<div class="loading">Cargando...</div>';
   urgentesCopyData = {};
   try {
+    await autoDespacharPredespachados();
     const clientes = await dbGet('clientes?envio_urgente_en=not.is.null&select=id,nombre,telefono,dni,talla,distrito,direccion,referencia,tipo_envio_preferido,envio_urgente_en&order=envio_urgente_en.asc');
 
     const badge = document.getElementById('badge-urgentes');
@@ -4879,6 +4966,15 @@ async function loadUrgentes(){
       return {cl, ped: peds && peds.length ? peds[0] : null};
     }));
     rows = rows.filter(r=>r.ped);
+    // Prendas de cada pedido → estado de la bolsa (y sincroniza empaquetado automático)
+    const carIds=rows.map(r=>r.ped.carrito_id).filter(Boolean);
+    let itemsU=[];
+    for(let i=0;i<carIds.length;i+=80){ itemsU=itemsU.concat(await dbGet(`carrito_items?carrito_id=in.(${carIds.slice(i,i+80).join(',')})&estado_bolsa=neq.eliminado&select=carrito_id,estado_bolsa,preventa&limit=3000`)); }
+    for(const r of rows){
+      r.items=itemsU.filter(i=>i.carrito_id===r.ped.carrito_id);
+      r.enBolsa=r.items.filter(i=>i.estado_bolsa==='en_bolsa'&&!i.preventa).length;
+      await syncEstadoBolsa(r.ped, r.items);
+    }
 
     if(urgentesFiltro!=='todos'){
       rows = rows.filter(({cl})=> (cl.tipo_envio_preferido||'').startsWith(urgentesFiltro==='shalom'?'shalom':'motorizado'));
@@ -4900,7 +4996,9 @@ async function loadUrgentes(){
         <button class="btn btn-sm" style="background:#fff;color:var(--primary)" onclick="urgMarcarImpresas(true)">✅ Marcar como impresas</button>
         <button class="btn btn-sm" style="background:#fff;color:var(--primary)" onclick="urgMarcarImpresas(false)">↩ Quitar marca</button>
         <button class="btn btn-sm" id="urg-btn-desp" style="background:#fff;color:var(--primary)" onclick="bulkRegistrarDespacho()">🚚 Registrar despacho</button></span>
-      </div>` + rows.map(({cl,ped})=>{
+      </div>` + rows.map(({cl,ped,items,enBolsa})=>{
+      const nIt=(items||[]).length, bolsaOk=bolsaCompleta(items);
+      const bolsaTxt = nIt ? (bolsaOk?'📦 bolsa completa':`⏳ ${enBolsa}/${nIt} en bolsa`) : '';
       const mins = Math.floor((Date.now()-new Date(cl.envio_urgente_en).getTime())/60000);
       const tiempo = mins<60 ? `hace ${mins} min` : mins<1440 ? `hace ${Math.floor(mins/60)}h` : `hace ${Math.floor(mins/1440)}d`;
       const esShalom = (cl.tipo_envio_preferido||'').startsWith('shalom');
@@ -4926,13 +5024,18 @@ async function loadUrgentes(){
         estadoLbl = 'Acumulando';
         accion = `<button class="btn btn-sm btn-primary" onclick="generarPedidoDesdeCarrito('${ped.id}','${cl.id}',${ped.subtotal||0})">Generar pedido →</button>`;
       } else if(['pago_pendiente','pago_parcial','listo_envio'].includes(ped.estado)){
-        estadoLbl = ped.estado==='pago_parcial'?'Pago parcial':'Pendiente de pago';
+        estadoLbl = (bolsaOk?'📦 Bolsa lista · 💰 ':'')+(ped.estado==='pago_parcial'?'Pago parcial':'Falta pago');
         accion = `<button class="btn btn-sm" style="background:var(--amber-dark);color:#fff" onclick="nav('cortes',document.getElementById('sb-cortes')||null)">→ Cortes de pago</button>`;
       } else if(ped.estado==='pago_completo'){
-        estadoLbl = 'Pago completo';
-        accion = `<button class="btn btn-sm btn-primary" onclick="avanzarEstadoDirecto('${ped.id}','pago_completo').then(loadUrgentes)">✓ Marcar empaquetado</button>`;
+        estadoLbl = `⏳ Pendiente empaquetar (${enBolsa||0}/${nIt})`;
+        accion = `<button class="btn btn-sm btn-primary" onclick="nav('empaquetado',document.getElementById('sb-empaquetado'))">→ Empaquetar</button>`;
+      } else if(ped.estado==='pre_despachado'){
+        const pd=ped.predespacho_en?new Date(ped.predespacho_en):null;
+        const hrs=pd?Math.max(0,Math.ceil((pd.getTime()+24*3600000-Date.now())/3600000)):0;
+        estadoLbl = '🟣 Pre-despachado'+(pd?` · Excel ${pd.toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})} · pasa a En camino en ${hrs} h`:'');
+        accion = `<button class="btn btn-sm" onclick="urgVolverEmpaquetado('${ped.id}')">⏪ Volver a empaquetado</button><button class="btn btn-sm btn-success" onclick="urgDespacharYa('${ped.id}')">🚚 Despachar ya</button>`;
       } else if(ped.estado==='empaquetado'){
-        estadoLbl = 'Empaquetado';
+        estadoLbl = '📦 Empaquetado';
         accion = `<button class="btn btn-sm btn-success" onclick="avanzarEstadoDirecto('${ped.id}','empaquetado').then(loadUrgentes)">🚚 Registrar despacho</button>`;
       } else if(ped.estado==='en_camino'){
         estadoLbl = 'En camino';
@@ -4941,7 +5044,7 @@ async function loadUrgentes(){
         estadoLbl = ped.estado; accion='';
       }
 
-      urgData[ped.id]={cl,ped};
+      urgData[ped.id]={cl,ped,items,enBolsa};
       return `<div class="card" data-tel="${(cl.telefono||'').toLowerCase()}" data-dni="${(cl.dni||'').toLowerCase()}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:10px">
           <input type="checkbox" class="urg-check" data-id="${ped.id}" data-estado="${ped.estado}" onchange="actualizarBulkUrgentes()" style="width:16px;height:16px;flex-shrink:0;cursor:pointer">
@@ -4949,7 +5052,7 @@ async function loadUrgentes(){
             <div style="font-weight:600;font-size:13.5px">${cl.nombre} <span style="font-weight:400;color:var(--text3);font-size:11.5px">· solicitado ${tiempo}</span></div>
             <div style="font-size:12px;color:var(--text2)">📱 ${cl.telefono} · 🪪 DNI ${cl.dni||'—'} · Talla ${cl.talla||'—'}</div>
             <div style="font-size:12px;color:var(--text2)">${etiqueta}</div>
-            <div style="font-size:11.5px;color:var(--text3);margin-top:2px">Pedido ${ped.numero||'(sin generar)'} · <strong>${estadoLbl}</strong> · ${ped.etiqueta_en?'<span style="color:var(--green)">🏷 impresa</span> <span style="font-size:10px;color:var(--text3)">'+new Date(ped.etiqueta_en).toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})+'</span>':'<span>sin imprimir</span>'}</div>
+            <div style="font-size:11.5px;color:var(--text3);margin-top:2px">Pedido ${ped.numero||'(sin generar)'} · <strong>${estadoLbl}</strong>${(bolsaTxt&&!['pago_completo','empaquetado','pre_despachado'].includes(ped.estado))?' · '+bolsaTxt:''} · ${ped.etiqueta_en?'<span style="color:var(--green)">🏷 impresa</span> <span style="font-size:10px;color:var(--text3)">'+new Date(ped.etiqueta_en).toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})+'</span>':'<span>sin imprimir</span>'}</div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -5339,7 +5442,7 @@ async function lvrCargar(){
     if(!currentPedidoActivo){
       // ¿Otra persona ya le abrió pedido a esta clienta (desde otro celular)? → usar ese
       try{
-        const yaAbierto=await dbGet(`pedidos?cliente_id=eq.${currentLiveClient.id}&estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&order=creado_en.desc&limit=1`);
+        const yaAbierto=await dbGet(`pedidos?cliente_id=eq.${currentLiveClient.id}&estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado,pre_despachado)&order=creado_en.desc&limit=1`);
         if(yaAbierto.length){
           currentPedidoActivo=yaAbierto[0]; currentCarritoId=yaAbierto[0].id;
           const prev=await dbGet(`carrito_items?carrito_id=eq.${yaAbierto[0].carrito_id}&estado_bolsa=neq.eliminado&select=*,prendas(nombre)`);
@@ -5388,9 +5491,10 @@ async function lvrCargar(){
     }catch(e){ console.warn('subtotal',e.message); }
     const nuevoTotal=nuevoSubtotal+(currentPedidoActivo.costo_envio||0);
     const patchPedido={subtotal:nuevoSubtotal,total:nuevoTotal};
-    if(['pago_completo','empaquetado'].includes(currentPedidoActivo.estado)&&(currentPedidoActivo.monto_pagado||0)<nuevoTotal){
+    if(['pago_completo','empaquetado','pre_despachado'].includes(currentPedidoActivo.estado)&&(currentPedidoActivo.monto_pagado||0)<nuevoTotal){
       patchPedido.estado=(currentPedidoActivo.monto_pagado||0)>0?'pago_parcial':'pago_pendiente';
-      toast('⚠️ Este pedido ya estaba '+(currentPedidoActivo.estado==='empaquetado'?'empaquetado':'pago completo')+' — vuelve a "falta pago" por las prendas nuevas');
+      if(currentPedidoActivo.estado==='pre_despachado') patchPedido.predespacho_en=null;
+      toast('⚠️ Este pedido ya estaba '+(currentPedidoActivo.estado==='empaquetado'?'empaquetado':currentPedidoActivo.estado==='pre_despachado'?'pre-despachado':'pago completo')+' — vuelve a "falta pago" por las prendas nuevas');
     }
     await dbPatch(`pedidos?id=eq.${currentPedidoActivo.id}`,patchPedido);
     currentPedidoActivo.subtotal=nuevoSubtotal; currentPedidoActivo.total=nuevoTotal;
@@ -5426,7 +5530,7 @@ async function selectLiveClient(id){
     if(!c) return;
     currentLiveClient=c;
     // Buscar pedido activo (cualquier estado antes de "en camino" — aún puede recibir prendas)
-    const pedActivos = await dbGet(`pedidos?cliente_id=eq.${id}&estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado)&order=creado_en.desc&limit=1`);
+    const pedActivos = await dbGet(`pedidos?cliente_id=eq.${id}&estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado,pre_despachado)&order=creado_en.desc&limit=1`);
     if(pedActivos.length){
       currentCarritoId = pedActivos[0].id; // reutilizamos currentCarritoId para guardar el pedido activo
       const items = await dbGet(`carrito_items?carrito_id=eq.${pedActivos[0].carrito_id}&estado_bolsa=neq.eliminado&select=*,prendas(nombre)`);
@@ -6063,7 +6167,7 @@ async function registrarHistorialPedido(pedidoId, estadoAnterior, estadoNuevo, n
   } catch(e){ console.warn('No se pudo guardar historial de pedido:', e.message); }
 }
 
-const ESTADOS_ANTERIOR = { pago_completo:'pago_parcial', empaquetado:'pago_completo', en_camino:'empaquetado', entregado:'en_camino' };
+const ESTADOS_ANTERIOR = { pago_completo:'pago_parcial', empaquetado:'pago_completo', pre_despachado:'empaquetado', en_camino:'empaquetado', entregado:'en_camino' };
 
 async function retrocederEstado(id, estadoActual){
   if(currentUser?.rol!=='admin'){ toast('Solo el administrador puede retroceder estados'); return; }
@@ -6977,7 +7081,9 @@ async function shProGuardarMapa(pares){
 }
 
 // lista: [{nombre, dni, telefono, distrito, direccion}]
+let shProDespues=null;
 async function abrirExcelShalomPro(lista){
+  shProDespues=null;
   if(!lista.length){ toast('Selecciona al menos un pedido de Shalom'); return; }
   const dl = document.getElementById('shp-dest-list');
   if(!dl.options.length){
@@ -7062,6 +7168,7 @@ async function shProDescargar(){
   await shProGuardarMapa(pares);
   toast(`✓ Excel Shalom PRO descargado — ${shProFilas.length} envío(s). Súbelo en pro.shalom.pe → Registro masivo`);
   closeModal('modal-shalom-pro');
+  if(shProDespues){ const f=shProDespues; shProDespues=null; await f(); }
 }
 
 function bulkExcelShalomPro(){
@@ -7437,7 +7544,7 @@ function renderTrackingPage(ped){
   } else {
     notaEnvio.style.display='none';
   }
-  const ORDEN=['pago_pendiente','pago_parcial','pago_completo','empaquetado','en_camino','entregado'];
+  const ORDEN=['pago_pendiente','pago_parcial','pago_completo','empaquetado','pre_despachado','en_camino','entregado'];
   const steps=[
     {key:'pago_pendiente',lbl:'Pedido creado'},
     {key:'pago_completo',lbl:'Pago confirmado'},
@@ -8546,7 +8653,7 @@ async function loadCortes(f){
 
     // Agrupar por clienta (teléfono) y dentro, por pedido.
     // Se muestran solo pedidos ACTIVOS (aún no enviados) + cualquier pedido enviado/entregado que quede con deuda.
-    const ACTIVOS=['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado'];
+    const ACTIVOS=['acumulando','listo_envio','pago_pendiente','pago_parcial','pago_completo','empaquetado','pre_despachado'];
     const clientes={};
     todosItems.forEach(it=>{
       const cl=it.carritos?.clientes;
@@ -8576,7 +8683,7 @@ async function loadCortes(f){
     });
     listaClientes.sort((a,b)=>((a.falta>0)!==(b.falta>0))?(a.falta>0?-1:1):b.ultimo-a.ultimo);
 
-    const ESTADO_LBL={acumulando:'Acumulando',listo_envio:'Listo para envío',pago_pendiente:'Falta pago',pago_parcial:'Pago parcial',pago_completo:'Pago completo',empaquetado:'Empaquetado',en_camino:'En camino',entregado:'Entregado'};
+    const ESTADO_LBL={acumulando:'Acumulando',listo_envio:'Listo para envío',pago_pendiente:'Falta pago',pago_parcial:'Pago parcial',pago_completo:'Pago completo',empaquetado:'Empaquetado',pre_despachado:'Pre-despachado',en_camino:'En camino',entregado:'Entregado'};
     const ocultaMonto=ocultarMontosCortes();
     const filasDe=(items,nombre,conBoton)=>[...items].sort((a,b)=>new Date(a.agregado_en)-new Date(b.agregado_en)).map(it=>{
       const fecha=new Date(it.agregado_en);
