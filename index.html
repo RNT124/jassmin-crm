@@ -2072,6 +2072,23 @@ td.empty-state{padding:20px;text-align:center}
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-editar-compra">
+  <div class="modal">
+    <div class="modal-title">✏️ Editar compra</div>
+    <div id="edc-info" style="background:var(--gray-light);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;font-size:12.5px"></div>
+    <div style="display:flex;gap:8px">
+      <div class="form-row" style="flex:1"><label class="form-label">Cantidad</label><input id="edc-cant" type="number" min="1" step="1" oninput="edcResumen()"></div>
+      <div class="form-row" style="flex:1"><label class="form-label">Costo por unidad S/</label><input id="edc-unit" type="number" min="0" step="0.5" oninput="edcResumen()"></div>
+    </div>
+    <div id="edc-res" style="font-size:12.5px;margin:4px 0 10px"></div>
+    <div class="text-hint" style="font-size:11.5px;margin-bottom:8px">Para cambiar prenda, talla o color: borra la compra (🗑) y regístrala de nuevo.</div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('modal-editar-compra')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="guardarEditarCompra()">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-cambio">
   <div class="modal">
     <div class="modal-title">⇄ Cambiar prenda pagada</div>
@@ -4054,6 +4071,65 @@ function rangoFechaCompras(f){
   return null; // todos
 }
 
+// ═══ Editar / borrar compra (solo admin) — el stock se ajusta por la diferencia ═══
+let DB_comprasLista = [], edcCompra = null;
+async function edcStockActual(c){
+  const r=await dbGet(`prenda_stock?prenda_id=eq.${c.prenda_id}&talla=eq.${encodeURIComponent(c.talla||'')}&color=eq.${encodeURIComponent(c.color||'')}&select=cantidad`);
+  return r.length?r[0].cantidad:null;
+}
+async function edcPreventas(c){
+  const r=await dbGet(`carrito_items?prenda_id=eq.${c.prenda_id}&talla=eq.${encodeURIComponent(c.talla||'')}&color=eq.${encodeURIComponent(c.color||'')}&preventa=eq.true&estado_bolsa=neq.eliminado&select=id`);
+  return r.length;
+}
+async function abrirEditarCompra(id){
+  if(!currentUser||currentUser.rol!=='admin') return;
+  edcCompra=DB_comprasLista.find(x=>x.id===id); if(!edcCompra) return;
+  let st=null; try{ st=await edcStockActual(edcCompra); }catch(e){}
+  edcCompra._stock=st;
+  const c=edcCompra;
+  document.getElementById('edc-info').innerHTML=`<strong>${lvrEsc(c.prendas?.nombre||'?')}</strong> · T-${lvrEsc(c.talla||'-')} · ${lvrEsc(c.color||'-')} · ${lvrEsc(c.fecha||'')}${c.proveedor?' · '+lvrEsc(c.proveedor):''}<br>Registrado: ${c.cantidad} unid. · S/ ${c.costo_total}${st!==null?` · stock actual ${st}`:''}`;
+  document.getElementById('edc-cant').value=c.cantidad;
+  document.getElementById('edc-unit').value=c.cantidad?+(c.costo_total/c.cantidad).toFixed(2):0;
+  edcResumen();
+  document.getElementById('modal-editar-compra').classList.add('open');
+}
+function edcResumen(){
+  const c=edcCompra; if(!c) return;
+  const q=parseInt(document.getElementById('edc-cant').value)||0, u=parseFloat(document.getElementById('edc-unit').value)||0;
+  const d=q-c.cantidad, st=c._stock;
+  let t=`Nuevo total: <strong>S/ ${(q*u).toFixed(2)}</strong>`;
+  if(d) t+=` · Stock ${d>0?'sube':'baja'} ${Math.abs(d)}`+(st!==null?`: <strong>${st} → ${st+d}</strong>`:'');
+  if(st!==null && st+d<0) t+=`<div style="color:var(--red);margin-top:4px">⚠️ El stock quedaría negativo (${st+d}): esas prendas ya se vendieron.</div>`;
+  document.getElementById('edc-res').innerHTML=t;
+}
+async function guardarEditarCompra(){
+  const c=edcCompra; if(!c) return;
+  const q=parseInt(document.getElementById('edc-cant').value), u=parseFloat(document.getElementById('edc-unit').value);
+  if(!(q>0)){ toast('Cantidad no válida (para quitarla usa 🗑)'); return; }
+  if(!(u>=0)){ toast('Costo no válido'); return; }
+  const d=q-c.cantidad, st=c._stock;
+  let aviso='';
+  if(d<0){ try{ const n=await edcPreventas(c); if(n) aviso+=`\n\nℹ️ Hay ${n} preventa(s) de esta prenda: no se reabren solas, revísalas.`; }catch(e){} }
+  if(st!==null && st+d<0) aviso+=`\n\n⚠️ El stock quedará en ${st+d}.`;
+  if(!confirm(`¿Guardar cambios?\n\nCantidad: ${c.cantidad} → ${q}\nTotal: S/ ${c.costo_total} → S/ ${(q*u).toFixed(2)}`+(d?`\nStock: ${d>0?'+':''}${d}`:'')+aviso)) return;
+  try{
+    await dbPatch(`compras?id=eq.${c.id}`,{cantidad:q,costo_total:+(q*u).toFixed(2)});
+    if(d) await ajustarStock(c.prenda_id,c.talla,c.color||'',d,'edición de compra '+(c.fecha||''));
+    closeModal('modal-editar-compra'); toast('✓ Compra actualizada'); loadCompras();
+  }catch(e){ toast('Error: '+e.message); }
+}
+async function borrarCompra(id){
+  if(!currentUser||currentUser.rol!=='admin') return;
+  const c=DB_comprasLista.find(x=>x.id===id); if(!c) return;
+  let st=null, n=0; try{ st=await edcStockActual(c); n=await edcPreventas(c); }catch(e){}
+  if(!confirm(`¿Borrar esta compra?\n\n${c.prendas?.nombre||'?'} T-${c.talla||'-'} ${c.color||''} · ${c.cantidad} unid. · S/ ${c.costo_total} (${c.fecha})\n\nEl stock baja ${c.cantidad}`+(st!==null?`: ${st} → ${st-c.cantidad}`:'')+(st!==null&&st-c.cantidad<0?' ⚠️ quedará negativo':'')+(n?`\nℹ️ Hay ${n} preventa(s) de esta prenda: no se reabren solas.`:''))) return;
+  try{
+    await ajustarStock(c.prenda_id,c.talla,c.color||'',-c.cantidad,'compra borrada '+(c.fecha||''));
+    await dbDelete(`compras?id=eq.${c.id}`);
+    toast('✓ Compra borrada'); loadCompras();
+  }catch(e){ toast('Error: '+e.message); }
+}
+
 async function loadCompras(){
   document.getElementById('compras-lista').innerHTML='<div class="loading">Cargando...</div>';
   document.getElementById('gastos-lista').innerHTML='<div class="loading">Cargando...</div>';
@@ -4087,9 +4163,11 @@ async function loadCompras(){
             <div style="font-size:11.5px;color:var(--text3)">T-${c.talla||'-'} · ${c.color||'-'} · ${c.cantidad} unid.${c.proveedor?' · '+c.proveedor:''}</div>
             <div style="font-size:11px;color:var(--text3)">${c.fecha}</div>
           </div>
-          <div class="font-600">S/ ${c.costo_total}</div>
+          <div style="text-align:right"><div class="font-600">S/ ${c.costo_total}</div>
+            ${currentUser&&currentUser.rol==='admin'?`<div style="display:flex;gap:4px;justify-content:flex-end;margin-top:4px"><button class="btn btn-xs" onclick="abrirEditarCompra('${c.id}')">✏️ Editar</button><button class="btn btn-xs" onclick="borrarCompra('${c.id}')">🗑</button></div>`:''}</div>
         </div>
       </div>`).join('') : '<div style="font-size:12px;color:var(--text3);padding:8px 0">Sin compras registradas en este período</div>';
+    DB_comprasLista = compras;
 
     document.getElementById('gastos-lista').innerHTML = gastos.length ? gastos.map(g=>`
       <div class="card card-sm mb-8">
