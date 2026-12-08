@@ -2072,6 +2072,27 @@ td.empty-state{padding:20px;text-align:center}
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-cambio">
+  <div class="modal">
+    <div class="modal-title">⇄ Cambiar prenda pagada</div>
+    <div id="cmb-info" style="background:var(--gray-light);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;font-size:12.5px"></div>
+    <div class="form-row"><label class="form-label">Nueva prenda</label>
+      <input id="cmb-prenda" list="cmb-prendas" placeholder="Busca por nombre o código…" oninput="cmbElegir()" autocomplete="off"><datalist id="cmb-prendas"></datalist></div>
+    <div style="display:flex;gap:8px">
+      <div class="form-row" style="flex:1"><label class="form-label">Talla</label><select id="cmb-talla" onchange="cmbResumen()"></select></div>
+      <div class="form-row" style="flex:1"><label class="form-label">Color</label><select id="cmb-color" onchange="cmbResumen()"></select></div>
+      <div class="form-row" style="width:90px"><label class="form-label">Precio S/</label><input id="cmb-precio" type="number" min="0" step="1" oninput="cmbResumen()"></div>
+    </div>
+    <div id="cmb-dif" style="font-size:12.5px;margin:4px 0 10px"></div>
+    <div id="cmb-sobra" class="form-row" style="display:none"><label class="form-label">¿Qué hacemos con la diferencia?</label>
+      <select id="cmb-sobra-op"><option value="saldo">Saldo a favor (se usa en sus otras prendas o próxima compra)</option><option value="devolver">Devolver el dinero (yo le yapeo)</option></select></div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('modal-cambio')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="cmb-ok" onclick="cmbConfirmar()">Confirmar cambio</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-pago-lote">
   <div class="modal">
     <div class="modal-title">Validar varios pagos</div>
@@ -5700,10 +5721,106 @@ async function editarPrecioItem(itemId, actual, pedidoId){
   }catch(e){ toast('Error: '+e.message); }
 }
 
+// ═══ Cambio de prenda pagada ═══
+let cmbItem=null, cmbPrenda=null;
+async function abrirCambioPrenda(itemId){
+  try{
+    const r=await dbGet(`carrito_items?id=eq.${itemId}&select=id,carrito_id,prenda_id,talla,color,precio_unitario,monto_pagado,estado_pago,estado_bolsa,prendas(nombre,codigo)`);
+    cmbItem=r&&r[0]; if(!cmbItem){ toast('No se encontró la prenda'); return; }
+  }catch(e){ toast('Error: '+e.message); return; }
+  if(!DB.prendas||!DB.prendas.length){ try{ await loadCatalogoLive(); }catch(e){} }
+  cmbPrenda=null;
+  document.getElementById('cmb-info').innerHTML=`Sale: <strong>${lvrEsc(cmbItem.prendas?.nombre||'Prenda')}</strong> ${lvrEsc(cmbItem.talla||'')} ${lvrEsc(cmbItem.color||'')} · precio S/ ${cmbItem.precio_unitario||0} · <span style="color:var(--green)">pagado S/ ${cmbItem.monto_pagado||0}</span>`;
+  document.getElementById('cmb-prendas').innerHTML=(DB.prendas||[]).filter(p=>p.activo!==false).map(p=>`<option value="${lvrEsc((p.codigo?p.codigo+' · ':'')+p.nombre)}">`).join('');
+  ['cmb-prenda','cmb-precio'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('cmb-talla').innerHTML=''; document.getElementById('cmb-color').innerHTML='';
+  cmbResumen();
+  document.getElementById('modal-cambio').classList.add('open');
+}
+function cmbElegir(){
+  const v=document.getElementById('cmb-prenda').value.trim().toLowerCase();
+  cmbPrenda=(DB.prendas||[]).find(p=>((p.codigo?p.codigo+' · ':'')+p.nombre).toLowerCase()===v) || (DB.prendas||[]).find(p=>(p.codigo||'').toLowerCase()===v);
+  const ts=cmbPrenda?(Array.isArray(cmbPrenda.tallas)&&cmbPrenda.tallas.length?cmbPrenda.tallas:['ESTÁNDAR']):[];
+  const cs=cmbPrenda?String(cmbPrenda.colores||'').split(',').map(x=>x.trim()).filter(Boolean):[];
+  document.getElementById('cmb-talla').innerHTML=ts.map(t=>`<option>${lvrEsc(t)}</option>`).join('');
+  document.getElementById('cmb-color').innerHTML=(cs.length?cs:['']).map(c=>`<option value="${lvrEsc(c)}">${lvrEsc(c||'(sin color)')}</option>`).join('');
+  if(cmbPrenda) document.getElementById('cmb-precio').value=cmbPrenda.precio||0;
+  cmbResumen();
+}
+function cmbResumen(){
+  const box=document.getElementById('cmb-dif'), sob=document.getElementById('cmb-sobra');
+  if(!cmbItem||!cmbPrenda){ box.innerHTML='<span class="text-hint">Elige la nueva prenda</span>'; sob.style.display='none'; return; }
+  const precio=parseFloat(document.getElementById('cmb-precio').value)||0, pag=cmbItem.monto_pagado||0;
+  const t=document.getElementById('cmb-talla').value, c=document.getElementById('cmb-color').value;
+  const st=lvrStockQty?lvrStockQty(cmbPrenda.id,t,c):null;
+  const stTxt=(st!==null&&st!==undefined)?(st>0?`<span style="color:var(--green)">stock ${st}</span>`:'<span style="color:var(--amber-dark)">sin stock → entra como preventa</span>'):'';
+  let dif='';
+  if(precio>pag+0.009) dif=`<span style="color:var(--red)">Falta cobrar S/ ${(precio-pag).toFixed(2)}</span>`;
+  else if(pag>precio+0.009) dif=`<span style="color:var(--green)">Sobra S/ ${(pag-precio).toFixed(2)}</span>`;
+  else dif='<span style="color:var(--green)">Mismo precio ✓</span>';
+  box.innerHTML=dif+(stTxt?' · '+stTxt:'');
+  sob.style.display=pag>precio+0.009?'block':'none';
+}
+async function cmbConfirmar(){
+  if(!cmbItem||!cmbPrenda){ toast('Elige la nueva prenda'); return; }
+  const precio=parseFloat(document.getElementById('cmb-precio').value);
+  if(!(precio>=0)){ toast('Precio no válido'); return; }
+  const talla=document.getElementById('cmb-talla').value, color=document.getElementById('cmb-color').value||'';
+  const pag=cmbItem.monto_pagado||0, sobra=Math.max(0,pag-precio), op=document.getElementById('cmb-sobra-op').value;
+  const btn=document.getElementById('cmb-ok'); btn.disabled=true;
+  try{
+    const peds=await dbGet(`pedidos?carrito_id=eq.${cmbItem.carrito_id}&order=creado_en.desc&limit=1&select=*`);
+    const ped=peds&&peds[0];
+    // stock real de la nueva
+    let st=null; try{ const r=await dbGet(`prenda_stock?prenda_id=eq.${cmbPrenda.id}&talla=eq.${encodeURIComponent(talla)}&color=eq.${encodeURIComponent(color)}&select=cantidad`); st=r.length?r[0].cantidad:null; }catch(e){}
+    const pre = st!==null && st<=0;
+    const nuevoPag=Math.min(pag,precio);
+    // 1) sale la vieja (vuelve al stock)
+    await dbPatch(`carrito_items?id=eq.${cmbItem.id}`,{estado_bolsa:'eliminado'});
+    await ajustarStock(cmbItem.prenda_id,cmbItem.talla,cmbItem.color||'',+1,'cambio de prenda (sale)');
+    // 2) entra la nueva con el pago
+    await dbPost('carrito_items',{carrito_id:cmbItem.carrito_id,prenda_id:cmbPrenda.id,talla,color,precio_unitario:precio,estado_bolsa:'sin_agregar',
+      estado_pago:nuevoPag>=precio-0.009?'confirmado':(nuevoPag>0?'parcial':'pendiente'),monto_pagado:nuevoPag,preventa:pre});
+    await ajustarStock(cmbPrenda.id,talla,color,-1,'cambio de prenda (entra)');
+    // 3) diferencia a favor
+    let resto=0, nota='';
+    if(sobra>0.009){
+      if(op==='saldo'){
+        resto=sobra;
+        const otros=await dbGet(`carrito_items?carrito_id=eq.${cmbItem.carrito_id}&estado_bolsa=neq.eliminado&select=id,precio_unitario,monto_pagado&order=agregado_en.asc`);
+        for(const o of otros){ if(resto<=0.009) break; const f=(o.precio_unitario||0)-(o.monto_pagado||0); if(f<=0.009) continue;
+          const ap=Math.min(f,resto), np=(o.monto_pagado||0)+ap; resto-=ap;
+          await dbPatch(`carrito_items?id=eq.${o.id}`,{monto_pagado:np,estado_pago:np>=(o.precio_unitario||0)-0.009?'confirmado':'parcial'}); }
+        nota=` · Saldo a favor S/ ${sobra.toFixed(2)}`+(resto>0.009?` (queda S/ ${resto.toFixed(2)} para su próxima compra)`:' (aplicado a sus otras prendas)');
+      } else {
+        nota=` · Devolver S/ ${sobra.toFixed(2)} a la clienta`;
+      }
+    }
+    // 4) recalcular pedido
+    if(ped){
+      const todos=await dbGet(`carrito_items?carrito_id=eq.${cmbItem.carrito_id}&estado_bolsa=neq.eliminado&select=precio_unitario,monto_pagado`);
+      const sub=todos.reduce((a,x)=>a+(x.precio_unitario||0),0), pagado=todos.reduce((a,x)=>a+(x.monto_pagado||0),0);
+      const patch={subtotal:sub,total:sub+(ped.costo_envio||0),monto_pagado:pagado};
+      const req=montoRequeridoPedido({...ped,...patch});
+      if(pagado<req-0.009 && ['pago_completo','empaquetado','pre_despachado'].includes(ped.estado)){ patch.estado=pagado>0?'pago_parcial':'pago_pendiente'; patch.predespacho_en=null; }
+      else if(pagado>=req-0.009 && ['pago_pendiente','pago_parcial','listo_envio'].includes(ped.estado)) patch.estado='pago_completo';
+      else if(['empaquetado','pre_despachado'].includes(ped.estado)){ patch.estado='pago_completo'; patch.predespacho_en=null; } // nueva prenda aún no está en la bolsa
+      await dbPatch(`pedidos?id=eq.${ped.id}`,patch);
+      await registrarHistorialPedido(ped.id,ped.estado,patch.estado||ped.estado,`Cambio: ${cmbItem.prendas?.nombre||'Prenda'} ${cmbItem.talla||''} ${cmbItem.color||''} → ${cmbPrenda.nombre} ${talla} ${color}${pre?' (preventa)':''}${nota}`);
+      if(currentPedidoActivo&&currentPedidoActivo.id===ped.id){ Object.assign(currentPedidoActivo,patch); }
+    }
+    closeModal('modal-cambio');
+    toast('✓ Cambio hecho'+(precio>pag+0.009?` — falta cobrar S/ ${(precio-pag).toFixed(2)}`:nota?' —'+nota.replace(' ·',''):''));
+    if(currentLiveClient&&typeof selectLiveClient==='function'){ try{ await selectLiveClient(currentLiveClient.id); }catch(e){} }
+    try{ loadCarritos(); }catch(e){}
+  }catch(e){ toast('Error: '+e.message); }
+  btn.disabled=false;
+}
+
 async function removeCartItem(i){
   const item=liveCart[i];
   if(item.estado_pago==='confirmado'){
-    toast('⚠️ Esta prenda ya fue pagada — para retirarla debes hacer una devolución');
+    if(item.id && confirm('Esta prenda ya fue pagada.\n\n¿Quieres CAMBIARLA por otra prenda? (el pago pasa a la nueva)')) abrirCambioPrenda(item.id);
     return;
   }
   if(!item.id){
@@ -5748,7 +5865,7 @@ document.addEventListener('click', function(e){
 
 async function removeCarritoItem(itemId, precio, pedidoId, pagado, prendaId){
   if(pagado===true||pagado==='true'){
-    toast('⚠️ Esta prenda ya fue pagada — para retirarla debes hacer una devolución');
+    if(confirm('Esta prenda ya fue pagada.\n\n¿Quieres CAMBIARLA por otra prenda? (el pago pasa a la nueva)')) abrirCambioPrenda(itemId);
     return;
   }
   if(!confirm('¿Eliminar esta prenda?')) return;
