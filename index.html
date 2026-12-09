@@ -11415,7 +11415,7 @@ async function shCargarClientes(){
 }
 async function shPedidosDe(cliId){
   const [pe, br] = await Promise.all([
-    dbGet(`pedidos?cliente_id=eq.${cliId}&estado=in.(pago_completo,empaquetado)&select=id,numero,estado,carrito_id`),
+    dbGet(`pedidos?cliente_id=eq.${cliId}&estado=in.(pago_completo,empaquetado,pre_despachado)&select=id,numero,estado,carrito_id`),
     dbGet(`brasil_pedidos?cliente_id=eq.${cliId}&estado=eq.listo_lima&select=id,estado`)
   ]);
   return pe.map(p=>({tipo:'pe', id:p.id, estado:p.estado, ya:p.estado==='en_camino', carrito_id:p.carrito_id, lbl:'Pedido '+p.numero+' (Perú)'+(p.estado==='en_camino'?' · ya despachado':'')}))
@@ -11545,7 +11545,8 @@ async function shConfirmarFila(r, saltarPreventa){
   if(foto) base.shalom_foto = foto;
   for(const p of peds){
     if(p.tipo==='pe'){
-      await dbPatch(`pedidos?id=eq.${p.id}`, {...base, estado:'en_camino'}); await registrarHistorialPedido(p.id, p.estado, 'en_camino', 'Boleta Shalom '+r.orden);
+      await dbPatch(`pedidos?id=eq.${p.id}`, {...base, estado:'en_camino', despachado_en: base.shalom_emision || new Date().toISOString()}); await registrarHistorialPedido(p.id, p.estado, 'en_camino', 'Boleta Shalom '+r.orden);
+      try{ if(r.cli?.id) await dbPatch(`clientes?id=eq.${r.cli.id}`,{envio_urgente_en:null}); }catch(e){}
     } else {
       await dbPatch(`brasil_pedidos?id=eq.${p.id}`, {...base, estado:'despachado', despachado_en:new Date().toISOString()});
     }
