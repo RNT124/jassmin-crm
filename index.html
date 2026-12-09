@@ -8354,6 +8354,7 @@ async function f5Confirmar(){
     await dbPatch(`clientes?id=eq.${ped.cliente_id}`, {
       nombre, dni, distrito, direccion:dir, referencia:ref,
       costo_envio:costoEnvio,
+      tipo_envio_preferido: f5Courier==='shalom' ? 'shalom' : 'motorizado',
       shalom_agencia: f5Courier==='shalom' ? (f5GetAgenciaShalom().oficial||null) : null
     });
     // Actualizar pedido
