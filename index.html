@@ -2681,8 +2681,25 @@ function cpcDiff(c){
   return {rows,nuevas,deudaPrevia,deuda:deudaPrevia+nuevas,yaCount,faltaCount,pedido:c._ex?c._ex.pedido:null};
 }
 // Qué le falta a una compra para poder confirmarse (vacío = lista)
+// ───────── Movimientos de Yape (anti-captura repetida) ─────────
+let cpcMovs=[];
+function cpcOps(c){ return String(c.yape_operacion||'').split(/\+|,| y /).map(x=>x.trim().replace(/^…+/,'')).filter(x=>/^[0-9A-Za-z.…]{6,}$/.test(x)&&/\d{4}/.test(x)); }
+function cpcOpRepetida(c){
+  const mias=cpcOps(c); if(!mias.length) return null;
+  for(const o of cpcData){
+    if(o.id===c.id||o.estado==='rechazada') continue;
+    const suyas=cpcOps(o);
+    const hit=mias.find(x=>suyas.some(y=>y===x||(x.length>=6&&y.length>=6&&(x.endsWith(y)||y.endsWith(x)))));
+    if(hit) return {op:hit,otra:o};
+  }
+  return null;
+}
+function cpcMovsDe(c){ return cpcMovs.filter(m=>m.compra_id===c.id); }
+function cpcMovTxt(m){ const d=new Date(m.fecha_hora); return `${m.pagador} · ${d.toLocaleDateString('es-PE',{day:'numeric',month:'short',timeZone:'America/Lima'})} ${d.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'})} · ${cpcSoles(m.monto)}${m.mensaje?' · “'+m.mensaje+'”':''}`; }
 function cpcProblemas(c){
   const pr=[];
+  const rep=cpcOpRepetida(c);
+  if(rep) pr.push('⚠️ La operación '+rep.op+' ya se usó en la compra de '+(rep.otra.cliente_nombre||rep.otra.chat_nombre||'otra clienta')+' ('+(rep.otra.estado)+') — posible captura repetida');
   if(!cpcTel(c.telefono)) pr.push('Falta el teléfono de la clienta');
   if(!(c.items||[]).length) pr.push('No tiene prendas');
   (c.items||[]).forEach(it=>{ if(it.sugerido&&it.prenda_id) pr.push('Confirma la prenda sugerida: '+(cpcPrenda(it.prenda_id)?.nombre||'')+' '+[it.talla,it.color].filter(Boolean).join(' / ')); });
@@ -2715,7 +2732,8 @@ async function loadPorConfirmar(){
   box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
   try{
     if(!(DB.prendas||[]).length) await loadCatalogoLive();
-    cpcData=await dbGet('compras_por_confirmar?select=*&order=creado_en.asc&limit=500');
+    cpcData=await dbGet('compras_por_confirmar?select=*&order=creado_en.asc&limit=1000');
+    try{ cpcMovs=await dbGet('yape_movimientos?select=id,fecha_hora,monto,pagador,mensaje,compra_id&compra_id=not.is.null&limit=5000'); }catch(e){ cpcMovs=[]; console.warn('movs',e.message); }
     try{ await cpcCargarExistentes(cpcData.filter(c=>c.estado==='pendiente')); }catch(e){ console.warn('existentes',e.message); }
     cpcRender();
     cpcActualizarBadge();
@@ -2811,6 +2829,7 @@ function cpcCardHtml(c){
         <div>${pagoTxt}</div>
       </div>
       ${c.validacion_nota?`<div class="text-hint" style="font-size:11.5px;margin-top:6px">🔎 ${cpcEsc(c.validacion_nota)}</div>`:''}
+      ${(()=>{const ms=cpcMovsDe(c); return ms.length?`<div style="font-size:11.5px;margin-top:4px;color:var(--green)">💳 Respaldado por tu Yape: ${ms.map(m=>cpcEsc(cpcMovTxt(m))).join(' + ')}</div>`:(pend?`<div style="font-size:11.5px;margin-top:4px;color:var(--amber-dark)">💳 Sin movimiento de tu Yape ligado a esta compra</div>`:'');})()}
       ${c.notas?`<div class="text-hint" style="font-size:11.5px;margin-top:4px">📝 ${cpcEsc(c.notas)}</div>`:''}
       ${cpcBloqueRecibido(c)}
       ${probs.length?`<div style="color:var(--red);font-size:11.5px;margin-top:6px">${probs.map(x=>'• '+cpcEsc(x)).join('<br>')}</div>`:''}
@@ -2961,6 +2980,7 @@ async function cpcRechazar(id){
   try{
     const patch={estado:'rechazada',motivo_rechazo:motivo.trim()||null,resuelto_por:currentUser?.nombre||'admin',resuelto_en:new Date().toISOString()};
     await dbPatch(`compras_por_confirmar?id=eq.${id}`,patch);
+    try{ await dbPatch(`yape_movimientos?compra_id=eq.${id}`,{compra_id:null,ligado_por:null,ligado_en:null}); cpcMovs=cpcMovs.filter(m=>m.compra_id!==id); }catch(e){}
     Object.assign(c,patch); cpcRender(); cpcActualizarBadge(); toast('Compra rechazada — no se registró nada');
   }catch(e){ toast('Error: '+e.message); }
 }
@@ -2981,6 +3001,11 @@ async function cpcConfirmar(id, silencioso){
     // 0) Que nadie la haya confirmado ya desde otro celular
     const fresca=await dbGet(`compras_por_confirmar?id=eq.${id}&select=estado`);
     if(!fresca.length||fresca[0].estado!=='pendiente'){ toast('Esta compra ya fue resuelta por otra persona'); await loadPorConfirmar(); return false; }
+    // 0b) Que la operación del Yape no se haya usado en otra compra (captura repetida)
+    for(const op of cpcOps(c)){
+      const otras=await dbGet(`compras_por_confirmar?yape_operacion=ilike.*${encodeURIComponent(op)}*&estado=neq.rechazada&id=neq.${id}&select=cliente_nombre,chat_nombre,estado`);
+      if(otras.length){ toast('⚠️ La operación '+op+' ya se usó en la compra de '+(otras[0].cliente_nombre||otras[0].chat_nombre)+'. No se confirmó.'); return false; }
+    }
     // 1) Clienta por teléfono (la crea si no existe)
     const tel=cpcTel(c.telefono);
     let cli=(await dbGet(`clientes?telefono=eq.${tel}&limit=1`))[0];
