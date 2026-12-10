@@ -1234,6 +1234,7 @@ td.empty-state{padding:20px;text-align:center}
           <div class="tab active" onclick="filterUrgentes('todos',this)">Todos</div>
           <div class="tab" onclick="filterUrgentes('shalom',this)">Shalom</div>
           <div class="tab" onclick="filterUrgentes('motorizado',this)">Motorizado</div>
+          <div class="tab" onclick="filterUrgentes('sin',this)">⏳ Sin asignar <span id="urg-sin-n" style="font-size:11px"></span></div>
         </div>
         <div style="padding:0 0 12px 0">
           <input id="urgentes-search" type="text" placeholder="🔍 Buscar por DNI o celular..." style="width:100%;max-width:320px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px" oninput="filtrarUrgentes(this.value)">
@@ -5041,16 +5042,46 @@ async function bulkRegistrarDespacho(){
 }
 
 let urgentesCopyData = {};
+function urgRenderSinAsignar(lista){
+  const box=document.getElementById('urgentes-lista');
+  if(!lista.length){ box.innerHTML=`<div class="card" style="text-align:center;padding:32px"><div style="font-size:28px;margin-bottom:6px">✅</div><div style="font-size:13px;color:var(--text2)">No hay solicitudes sin asignar</div></div>`; return; }
+  box.innerHTML=`<div class="text-hint" style="font-size:12px;margin:0 0 10px 2px">Pidieron envío pero aún no tienen prendas registradas. No cuentan en Motorizado/Shalom ni entran al Excel. Al registrar su venta pasan solas a su lista. Si en 48 h no se registra nada, la solicitud se cancela.</div>`+
+  lista.map(({cl})=>{
+    const t=new Date(cl.envio_urgente_en).getTime(), hrs=Math.max(0,Math.ceil((t+48*3600000-Date.now())/3600000));
+    const pronto=hrs<=24, sh=(cl.tipo_envio_preferido||'').startsWith('shalom');
+    const tel=(cl.telefono||'').replace(/\D/g,'');
+    return `<div class="card mb-8" data-tel="${lvrEsc((cl.telefono||'')+' '+lvrNorm(cl.nombre||''))}" data-dni="${lvrEsc(cl.dni||'')}" style="border-left:4px solid ${pronto?'var(--red)':'var(--amber,#E8A23A)'}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div><strong>${lvrEsc(cl.nombre||'Sin nombre')}</strong> <span class="text-hint">· pidió ${new Date(t).toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})}</span>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px">📱 ${lvrEsc(cl.telefono||'—')} · ${sh?'📦 Shalom'+(cl.shalom_agencia?' — '+lvrEsc(cl.shalom_agencia):''):'🛵 Motorizado'} · ${lvrEsc(cl.distrito||'')}</div>
+          ${cl.envio_nota?`<div style="font-size:12px;margin-top:4px;background:#FFF8E6;border-radius:6px;padding:4px 8px">📝 <strong>${lvrEsc(cl.envio_nota)}</strong></div>`:''}
+        </div>
+        <span class="badge ${pronto?'badge-danger':'badge-warn'}" style="height:fit-content">${pronto?'⚠️ vence pronto · ':''}vence en ${hrs} h</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <button class="btn btn-sm btn-primary" onclick="urgIrLive()">➕ Registrar su venta</button>
+        ${tel?`<a class="btn btn-sm" target="_blank" href="https://wa.me/51${tel}">💬 WhatsApp</a>`:''}
+        <button class="btn btn-sm" onclick="urgCancelarSinAsignar('${cl.id}')">✕ Cancelar solicitud</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function urgIrLive(){ nav('live', document.querySelector('.sb-item[onclick*="live"]')); }
+async function urgCancelarSinAsignar(id){
+  if(!confirm('¿Cancelar esta solicitud de envío? (la clienta podrá volver a pedirlo desde su link)')) return;
+  try{ await dbPatch(`clientes?id=eq.${id}`,{envio_urgente_en:null,envio_nota:null}); toast('Solicitud cancelada'); loadUrgentes(); }catch(e){ toast('Error: '+e.message); }
+}
+
 async function loadUrgentes(){
   document.getElementById('urgentes-lista').innerHTML='<div class="loading">Cargando...</div>';
   urgentesCopyData = {};
   try {
     await autoDespacharPredespachados();
-    const clientes = await dbGet('clientes?envio_urgente_en=not.is.null&select=id,nombre,telefono,dni,talla,distrito,direccion,referencia,tipo_envio_preferido,envio_urgente_en,shalom_agencia&order=envio_urgente_en.asc');
+    const clientes = await dbGet('clientes?envio_urgente_en=not.is.null&select=id,nombre,telefono,dni,talla,distrito,direccion,referencia,tipo_envio_preferido,envio_urgente_en,shalom_agencia,envio_nota&order=envio_urgente_en.asc');
 
     const badge = document.getElementById('badge-urgentes');
-    if(clientes.length>0){ badge.textContent=clientes.length; badge.style.display='inline-block'; }
-    else { badge.style.display='none'; }
+    badge.style.display='none';
+    const sinN=document.getElementById('urg-sin-n'); if(sinN) sinN.textContent='';
 
     if(!clientes.length){
       document.getElementById('urgentes-lista').innerHTML=`
@@ -5067,7 +5098,26 @@ async function loadUrgentes(){
       const peds = await dbGet(`pedidos?cliente_id=eq.${cl.id}&estado=not.in.(entregado,cancelado)&select=*&order=creado_en.desc&limit=1`);
       return {cl, ped: peds && peds.length ? peds[0] : null};
     }));
+    // ── Solicitudes SIN pedido registrado: van a "Sin asignar"; a las 48 h se cancelan solas ──
+    const H48=48*3600000;
+    let sinAsig=[];
+    for(const r of rows.filter(r=>!r.ped)){
+      const t=new Date(r.cl.envio_urgente_en).getTime();
+      if(Date.now()-t>=H48){
+        try{ await dbPatch(`clientes?id=eq.${r.cl.id}`,{envio_urgente_en:null,envio_nota:null}); await registrarHistorialCliente(r.cl.id,'solicitud_vencida',r.cl); }catch(e){}
+      } else sinAsig.push(r);
+    }
     rows = rows.filter(r=>r.ped);
+    // La nota que dejó sin pedido pasa al pedido cuando ya se registró la venta
+    for(const r of rows){
+      if(r.cl.envio_nota){
+        if(!r.ped.notas){ try{ await dbPatch(`pedidos?id=eq.${r.ped.id}`,{notas:r.cl.envio_nota}); r.ped.notas=r.cl.envio_nota; }catch(e){} }
+        try{ await dbPatch(`clientes?id=eq.${r.cl.id}`,{envio_nota:null}); }catch(e){}
+      }
+    }
+    if(rows.length){ badge.textContent=rows.length; badge.style.display='inline-block'; }
+    if(sinN) sinN.textContent = sinAsig.length?'('+sinAsig.length+')':'';
+    if(urgentesFiltro==='sin'){ urgRenderSinAsignar(sinAsig); return; }
     // Prendas de cada pedido → estado de la bolsa (y sincroniza empaquetado automático)
     const carIds=rows.map(r=>r.ped.carrito_id).filter(Boolean);
     let itemsU=[];
@@ -8498,7 +8548,7 @@ async function rgMostrarExistente(cl){
   try {
     const activos = await dbGet(`pedidos?cliente_id=eq.${cl.id}&estado=not.in.(entregado,cancelado)&select=id&order=creado_en.desc&limit=1`);
     rgPedidoActivoId = (activos && activos.length) ? activos[0].id : null;
-    document.getElementById('rg-ex-urgente-wrap').style.display = rgPedidoActivoId ? 'block' : 'none';
+    document.getElementById('rg-ex-urgente-wrap').style.display = (rgPedidoActivoId || !rgModoBrasil) ? 'block' : 'none';
     const notaInput = document.getElementById('rg-ex-nota');
     if(notaInput) notaInput.value='';
   } catch(e){
@@ -8511,7 +8561,8 @@ async function rgSolicitarUrgente(prefijo){
   try {
     const notaEl = document.getElementById(prefijo+'-nota');
     const nota = notaEl ? notaEl.value.trim() : '';
-    await dbPatch(`clientes?id=eq.${rgClienteActual.id}`, {envio_urgente_en: new Date().toISOString()});
+    // Sin pedido registrado aún: la solicitud queda "sin asignar" y la nota se guarda en la ficha
+    await dbPatch(`clientes?id=eq.${rgClienteActual.id}`, rgPedidoActivoId ? {envio_urgente_en: new Date().toISOString()} : {envio_urgente_en: new Date().toISOString(), envio_nota: nota||null});
     if(rgPedidoActivoId && nota){
       await dbPatch(`pedidos?id=eq.${rgPedidoActivoId}`, {notas: nota});
     }
@@ -8640,7 +8691,7 @@ async function rgGuardar(){
     try {
       const activos = await dbGet(`pedidos?cliente_id=eq.${rgClienteActual.id}&estado=not.in.(entregado,cancelado)&select=id&order=creado_en.desc&limit=1`);
       rgPedidoActivoId = (activos && activos.length) ? activos[0].id : null;
-      urgenteWrap.style.display = rgPedidoActivoId ? 'block' : 'none';
+      urgenteWrap.style.display = (rgPedidoActivoId || !rgModoBrasil) ? 'block' : 'none';
       const notaInput = document.getElementById('rg-confirm-nota');
       if(notaInput) notaInput.value='';
     } catch(e){}
