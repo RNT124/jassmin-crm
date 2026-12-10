@@ -4947,11 +4947,12 @@ async function urgExportarExcel(){
   ];
   mo.forEach(({cl:c,ped:p})=>{
     const cobrar=p.envio_pagado?0:(p.costo_envio||14);
-    datos.push([hoy,c.nombre||'',c.distrito||'',c.direccion||'',c.telefono?parseInt(c.telefono):'','entrega',cobrar,'','ROPA','','']);
+    const coment=[String(p.notas||'').trim(), c.referencia?'Ref: '+String(c.referencia).trim():''].filter(Boolean).join(' · ');
+    datos.push([hoy,c.nombre||'',c.distrito||'',c.direccion||'',c.telefono?parseInt(c.telefono):'','entrega',cobrar,'','ROPA','',coment]);
   });
   const ws=XLSX.utils.aoa_to_sheet(datos);
   ws['!merges']=[{s:{r:1,c:0},e:{r:1,c:6}},{s:{r:1,c:8},e:{r:1,c:10}}];
-  ws['!cols']=[{wch:12},{wch:22},{wch:18},{wch:38},{wch:12},{wch:14},{wch:10},{wch:3},{wch:16},{wch:10},{wch:24}];
+  ws['!cols']=[{wch:12},{wch:22},{wch:18},{wch:38},{wch:12},{wch:14},{wch:10},{wch:3},{wch:16},{wch:10},{wch:45}];
   for(let r=3;r<datos.length;r++){ const cell=ws[XLSX.utils.encode_cell({r,c:0})]; if(cell) cell.z='dd/mm/yyyy'; }
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Hoja 1');
   XLSX.writeFile(wb,'urgentes-motorizado-'+hoy.toISOString().slice(0,10)+'.xlsx');
@@ -4968,7 +4969,7 @@ async function urgImprimirEtiquetas(){
   catch(e){ toast('Error: '+e.message); return; }
   const peds=lista.map(({cl,ped})=>{
     const n=items.filter(i=>i.carrito_id===ped.carrito_id).length;
-    return {id:ped.id, codigo:ped.numero, cli:{...cl, tipo_envio_preferido:cl.tipo_envio_preferido||ped.tipo_envio||''}, usuario_wa:'', etiqueta_en:ped.etiqueta_en||null, peru:true, items:Array.from({length:n||1},()=>({cantidad:1})), tieneDatos:true};
+    return {id:ped.id, codigo:ped.numero, nota:ped.notas||'', cli:{...cl, tipo_envio_preferido:cl.tipo_envio_preferido||ped.tipo_envio||''}, usuario_wa:'', etiqueta_en:ped.etiqueta_en||null, peru:true, items:Array.from({length:n||1},()=>({cantidad:1})), tieneDatos:true};
   });
   brEtqMostrar(peds,true);
 }
@@ -5154,6 +5155,7 @@ async function loadUrgentes(){
             <div style="font-size:12px;color:var(--text2)">📱 ${cl.telefono} · 🪪 DNI ${cl.dni||'—'} · Talla ${cl.talla||'—'}</div>
             <div style="font-size:12px;color:var(--text2)">${etiqueta}</div>
             <div style="font-size:11.5px;color:var(--text3);margin-top:2px">Pedido ${ped.numero||'(sin generar)'} · <strong>${estadoLbl}</strong>${(bolsaTxt&&!['pago_completo','empaquetado','pre_despachado'].includes(ped.estado))?' · '+bolsaTxt:''} · ${ped.etiqueta_en?'<span style="color:var(--green)">🏷 impresa</span> <span style="font-size:10px;color:var(--text3)">'+new Date(ped.etiqueta_en).toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})+'</span>':'<span>sin imprimir</span>'}</div>
+            ${ped.notas?`<div style="font-size:12px;margin-top:4px;background:#FFF8E6;border-radius:6px;padding:4px 8px">📝 <strong>${lvrEsc(ped.notas)}</strong></div>`:''}
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -7399,7 +7401,7 @@ async function bulkImprimirEtiquetas(){
   const peds = lista.map(p=>{
     const c = p.clientes||{};
     const n = items.filter(i=>i.carrito_id===p.carrito_id).length;
-    return {id:p.id, codigo:p.numero, cli:{...c, tipo_envio_preferido:c.tipo_envio_preferido||p.tipo_envio||''}, usuario_wa:'', etiqueta_en:p.etiqueta_en||null, peru:true, items:Array.from({length:n||1},()=>({cantidad:1})), tieneDatos:true};
+    return {id:p.id, codigo:p.numero, nota:p.notas||'', cli:{...c, tipo_envio_preferido:c.tipo_envio_preferido||p.tipo_envio||''}, usuario_wa:'', etiqueta_en:p.etiqueta_en||null, peru:true, items:Array.from({length:n||1},()=>({cantidad:1})), tieneDatos:true};
   });
   brEtqMostrar(peds, true);
 }
@@ -10142,6 +10144,7 @@ async function brEtqCanvas(p){
     filas.push({t:c.direccion||'', b:false});
     if(c.referencia) filas.push({t:'Ref: '+c.referencia, b:false});
   }
+  if(p.nota && String(p.nota).trim()) filas.push({t:'NOTA: '+String(p.nota).trim(), b:true});
   const yMax = H-72;
   let lay = null;
   for(const size of [26,24,22,20,18,16]){
