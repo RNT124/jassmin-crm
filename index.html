@@ -2786,7 +2786,7 @@ function cpcCardHtml(c){
     const marcaYa=pend&&ya?`<div><span class="badge badge-gray" style="font-size:9.5px">${falta?ya+' ya registrada'+(ya>1?'s':'')+' · se agrega'+(falta>1?'n '+falta:' 1'):'✓ ya está en su pedido — no se vuelve a cargar'}</span></div>`:'';
     const desc=p && Number(it.precio)!==Number(p.precio);
     return `<tr>
-      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${marcaYa}${cajaSug}</td>
+      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${it.aviso?`<div style="margin-top:3px;font-size:11px;padding:3px 6px;border-radius:6px;background:#fff3c4;display:inline-block">📦 Aviso para empaque — ${cpcEsc((AVISO_TIPOS[it.aviso_tipo]||AVISO_TIPOS.otro)+': '+it.aviso)}</div>`:''}${marcaYa}${cajaSug}</td>
       <td${ambar}>${it.talla?cpcEsc(it.talla):'<span style="color:var(--red)">—</span>'}</td>
       <td${ambar}>${cpcEsc(it.color||'')}</td>
       <td style="text-align:center">${Number(it.cant)||1}</td>
@@ -2919,6 +2919,10 @@ function cpceRenderItems(){
         <input type="number" min="1" value="${Number(it.cant)||1}" oninput="cpceSet(${i},'cant',this.value)">
         <input type="number" step="0.01" value="${it.precio??''}" placeholder="Precio" oninput="cpceSet(${i},'precio',this.value)">
         <button class="btn btn-xs" title="Quitar" onclick="cpceQuitar(${i})">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:150px 1fr;gap:5px;margin-top:5px;align-items:center">
+        <select onchange="cpceSet(${i},'aviso_tipo',this.value)"><option value="">Sin aviso de empaque</option>${Object.entries(AVISO_TIPOS).map(([k,v])=>`<option value="${k}" ${it.aviso_tipo===k?'selected':''}>${v}</option>`).join('')}</select>
+        <input type="text" value="${cpcEsc(it.aviso||'')}" placeholder="Aviso interno para Micaela (ej. Pidió L → va M)" oninput="cpceSet(${i},'aviso',this.value)">
       </div></div>`;
   }).join('')||'<div class="text-hint text-sm">Sin prendas</div>';
 }
@@ -2932,8 +2936,18 @@ function cpceSet(i,campo,val){
   }
   if(campo==='cant'){ it.cant=Math.max(1,parseInt(val)||1); return; }
   if(campo==='precio'){ const n=parseFloat(String(val).replace(',','.')); it.precio=isNaN(n)?null:n; return; }
+  if(campo==='aviso'){ it.aviso=val; it.aviso_auto=false; if(val.trim()&&!it.aviso_tipo){ it.aviso_tipo='otro'; cpceRenderItems(); } return; }
+  if(campo==='aviso_tipo'){ it.aviso_tipo=val||null; if(!val){ it.aviso=''; it.aviso_auto=false; } cpceRenderItems(); return; }
+  if(campo==='talla'){
+    if(it.pidio_talla===undefined) it.pidio_talla=it.talla||'';
+    it.talla=val;
+    const pidio=it.pidio_talla;
+    if(pidio && avisoNormTalla(pidio)!==avisoNormTalla(val)){
+      if(!it.aviso||it.aviso_auto){ it.aviso='Pidió '+pidio+' → va '+val+' (no había '+pidio+')'; it.aviso_tipo='talla'; it.aviso_auto=true; }
+    } else if(it.aviso_auto){ it.aviso=''; it.aviso_tipo=null; it.aviso_auto=false; }
+    cpceRenderItems(); return;
+  }
   it[campo]=val;
-  if(campo==='talla') cpceRenderItems();
 }
 function cpceAgregarItem(){ cpcEditItems.push({texto:'',prenda_id:null,talla:'',color:'',precio:null,cant:1}); cpceRenderItems(); }
 function cpceQuitar(i){ cpcEditItems.splice(i,1); cpceRenderItems(); }
@@ -3027,7 +3041,7 @@ async function cpcConfirmar(id, silencioso){
       lvrRows=faltantes.map(({it,falta})=>{
         const p=cpcPrenda(it.prenda_id);
         const precio=Number(it.precio);
-        return {k:++lvrSeq,prendaId:it.prenda_id,texto:p?p.nombre:'',talla:it.talla||'',color:it.color||'',cant:falta,precio:(p&&precio!==Number(p.precio))?precio:null,err:false,act:0};
+        return {k:++lvrSeq,prendaId:it.prenda_id,texto:p?p.nombre:'',talla:it.talla||'',color:it.color||'',cant:falta,precio:(p&&precio!==Number(p.precio))?precio:null,err:false,act:0,aviso:(it.aviso||'').trim()||null,aviso_tipo:it.aviso_tipo||null};
       });
       await lvrCargar();
       if(lvrRows.some(r=>r.prendaId)) throw new Error('No se pudieron agregar las prendas (revisa el mensaje anterior)');
@@ -3261,6 +3275,46 @@ function empSetUrg(u){
   empRender();
 }
 let empData = [];          // [{pedido, cliente, items:[...]}]
+// ───────── Aviso de empaque (solo interno: cambio de talla, color, esperar…) ─────────
+const AVISO_TIPOS={talla:'🔄 Cambio de talla',color:'🎨 Cambio de color',esperar:'⏳ Esperar',otro:'📝 Aviso'};
+function avisoNormTalla(t){
+  const x=String(t||'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(['S','SMALL','PEQUENA','CHICA','P'].includes(x)) return 'S';
+  if(['M','MEDIUM','MEDIANA'].includes(x)) return 'M';
+  if(['L','LARGE','GRANDE'].includes(x)) return 'L';
+  if(['','STD','STANDAR','STANDARD','ESTANDAR','UNICA','TALLA UNICA'].includes(x)) return 'STD';
+  return x;
+}
+function avisoHtml(it,conBoton){
+  if(!it||!it.aviso_empaque) return '';
+  const visto=!!it.aviso_visto_en;
+  const tit=AVISO_TIPOS[it.aviso_tipo]||AVISO_TIPOS.otro;
+  return `<div style="margin-top:5px;padding:6px 8px;border-radius:7px;font-size:12px;line-height:1.4;background:${visto?'#f1f5ef':'#fff3c4'};border:1px solid ${visto?'#cfe3c8':'#f0c94d'}">
+    <strong>${tit}:</strong> ${lvrEsc(it.aviso_empaque)}
+    ${visto?`<div class="text-hint" style="font-size:10.5px">✓ Visto por ${lvrEsc(it.aviso_visto_por||'')} · ${empFmtFecha(it.aviso_visto_en)}</div>`:(conBoton?`<div style="margin-top:4px"><button class="btn btn-xs" style="background:#b7791f;color:#fff;border-color:transparent" onclick="empAvisoVisto('${it.id}')">✓ Visto, lo tengo en cuenta</button></div>`:'')}
+  </div>`;
+}
+async function empAvisoVisto(itemId){
+  const it=empData.flatMap(g=>g.items).find(x=>x.id===itemId); if(!it) return;
+  const patch={aviso_visto_por:currentUser?.nombre||currentUser?.key||'', aviso_visto_en:new Date().toISOString()};
+  try{ await dbPatch(`carrito_items?id=eq.${itemId}`,patch); Object.assign(it,patch); empRender(); }catch(e){ toast('Error: '+e.message); }
+}
+async function empAvisoEditar(itemId){
+  if(!currentUser||currentUser.rol==='trabajador') return;
+  const it=empData.flatMap(g=>g.items).find(x=>x.id===itemId); if(!it) return;
+  const t=prompt('Tipo de aviso para empaque (solo interno):\n1) 🔄 Cambio de talla\n2) 🎨 Cambio de color\n3) ⏳ Esperar\n4) 📝 Otro\n\nEscribe el número (o deja vacío para BORRAR el aviso):', it.aviso_tipo?String(['talla','color','esperar','otro'].indexOf(it.aviso_tipo)+1):'1');
+  if(t===null) return;
+  let patch;
+  if(!t.trim()){ patch={aviso_empaque:null,aviso_tipo:null,aviso_visto_por:null,aviso_visto_en:null}; }
+  else{
+    const tipo=['talla','color','esperar','otro'][parseInt(t)-1]; if(!tipo){ toast('Número no válido'); return; }
+    const sug=tipo==='talla'?'Pidió L → va '+(it.talla||'M')+' (no había L)':'';
+    const txt=prompt('Escribe el aviso para Micaela:', it.aviso_empaque||sug); if(txt===null) return;
+    if(!txt.trim()){ toast('Aviso vacío — no se guardó'); return; }
+    patch={aviso_empaque:txt.trim(),aviso_tipo:tipo,aviso_visto_por:null,aviso_visto_en:null};
+  }
+  try{ await dbPatch(`carrito_items?id=eq.${itemId}`,patch); Object.assign(it,patch); empRender(); toast(patch.aviso_empaque?'✓ Aviso guardado':'Aviso borrado'); }catch(e){ toast('Error: '+e.message); }
+}
 async function empDetectarCols(){
   try { await dbGet('carrito_items?select=bolsa_en,bolsa_por&limit=1'); EMP_COLS = true; } catch(e){ EMP_COLS = false; }
 }
@@ -3289,7 +3343,7 @@ async function loadEmpaquetado(){
     const ids = peds.map(p=>p.carrito_id).filter(Boolean);
     let items = [];
     if(ids.length){
-      const cols = 'id,carrito_id,talla,color,precio_unitario,monto_pagado,estado_pago,estado_bolsa,preventa,agregado_en,prendas(nombre,codigo)'+(EMP_COLS?',bolsa_por,bolsa_en':'');
+      const cols = 'id,carrito_id,talla,color,precio_unitario,monto_pagado,estado_pago,estado_bolsa,preventa,agregado_en,prendas(nombre,codigo)'+(EMP_COLS?',bolsa_por,bolsa_en':'')+',aviso_empaque,aviso_tipo,aviso_visto_por,aviso_visto_en';
       for(let i=0;i<ids.length;i+=80){
         const chunk=ids.slice(i,i+80);
         items = items.concat(await dbGet(`carrito_items?carrito_id=in.(${chunk.join(',')})&estado_bolsa=neq.eliminado&select=${cols}&order=agregado_en.asc&limit=3000`));
@@ -3355,17 +3409,21 @@ function empRender(){
       const nom=lvrEsc(it.prendas?.nombre||'Prenda');
       const talla=lvrEsc(it.talla||'—'), color=lvrEsc(it.color||'—');
       if(empTab==='por'){
+        const avisoPend = it.aviso_empaque && !it.aviso_visto_en;
         const btn = it.preventa
           ? `<span class="badge badge-warn" title="Aún no llega la mercadería">⏳ Pre-venta</span>${(currentUser&&currentUser.rol!=='trabajador'&&it.estado_pago!=='confirmado')?` <button class="btn btn-xs" title="Cambiar por la misma prenda de otra clienta que sí tiene stock" onclick="empIntercambiar('${it.id}')">⇄ Intercambiar</button>`:''}`
-          : `<button class="btn btn-sm btn-success" onclick="empMeter('${it.id}',true)">📦 A la bolsa</button>`;
-        return `<div class="emp-row"><div class="emp-c-n"><strong>${nom}</strong><small>registrada ${empFmtFecha(it.agregado_en)}</small></div><div class="emp-c-t">${talla}</div><div class="emp-c-c">${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b">${btn}</div></div>`;
+          : (avisoPend?`<button class="btn btn-sm" disabled style="opacity:.5;cursor:not-allowed" title="Primero lee el aviso y marca Visto">📦 A la bolsa</button>`:`<button class="btn btn-sm btn-success" onclick="empMeter('${it.id}',true)">📦 A la bolsa</button>`);
+        const editAv = (currentUser&&currentUser.rol!=='trabajador')?` <a href="#" style="font-size:11px" onclick="empAvisoEditar('${it.id}');return false">${it.aviso_empaque?'✏️ aviso':'＋ aviso'}</a>`:'';
+        return `<div class="emp-row"${avisoPend?' style="background:#fffbea"':''}><div class="emp-c-n"><strong>${nom}</strong><small>registrada ${empFmtFecha(it.agregado_en)}${editAv}</small>${avisoHtml(it,true)}</div><div class="emp-c-t"${it.aviso_tipo==='talla'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${talla}</div><div class="emp-c-c"${it.aviso_tipo==='color'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b">${btn}</div></div>`;
       }
       const quien = (it.bolsa_por||it.bolsa_en) ? `<small>📦 ${lvrEsc(it.bolsa_por||'')} ${it.bolsa_en?'· '+empFmtFecha(it.bolsa_en):''}</small>` : '';
-      return `<div class="emp-row"><div class="emp-c-n"><strong>${nom}</strong>${quien}</div><div class="emp-c-t">${talla}</div><div class="emp-c-c">${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b"><button class="btn btn-sm" onclick="empMeter('${it.id}',false)">↩ Sacar</button></div></div>`;
+      return `<div class="emp-row"><div class="emp-c-n"><strong>${nom}</strong>${quien}${avisoHtml(it,false)}</div><div class="emp-c-t">${talla}</div><div class="emp-c-c">${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b"><button class="btn btn-sm" onclick="empMeter('${it.id}',false)">↩ Sacar</button></div></div>`;
     }).join('');
     let pie='';
     if(empTab==='por'){
-      const listos=pendientes.filter(i=>!i.preventa).length;
+      const listos=pendientes.filter(i=>!i.preventa && !(i.aviso_empaque&&!i.aviso_visto_en)).length;
+      const nAv=pendientes.filter(i=>i.aviso_empaque&&!i.aviso_visto_en).length;
+      if(nAv) pie+=`<span class="badge" style="background:#fff3c4;color:#8a5a00">⚠ ${nAv} aviso${nAv>1?'s':''} por leer</span>`;
       if(listos>1) pie+=`<button class="btn btn-sm btn-primary" onclick="empMeterTodo('${g.pedido.id}')">📦 Todo a la bolsa (${listos})</button>`;
       if(enBolsa.length) pie+=`<span class="text-hint" style="font-size:12px">Ya tiene ${enBolsa.length} prenda${enBolsa.length>1?'s':''} en su bolsa</span>`;
     } else if(pendientes.length){
@@ -3445,6 +3503,7 @@ async function autoDespacharPredespachados(){
 
 async function empMeter(itemId, enBolsa){
   const it=empData.flatMap(g=>g.items).find(x=>x.id===itemId); if(!it) return;
+  if(enBolsa && it.aviso_empaque && !it.aviso_visto_en){ toast('Primero lee el aviso y toca "Visto"'); return; }
   try {
     const patch=bolsaPatch(enBolsa);
     await dbPatch(`carrito_items?id=eq.${itemId}`,patch);
@@ -3479,7 +3538,7 @@ async function empIntercambiar(itemId){
 }
 async function empMeterTodo(pedidoId){
   const g=empData.find(x=>x.pedido.id===pedidoId); if(!g) return;
-  const its=g.items.filter(i=>i.estado_bolsa!=='en_bolsa' && !i.preventa);
+  const its=g.items.filter(i=>i.estado_bolsa!=='en_bolsa' && !i.preventa && !(i.aviso_empaque&&!i.aviso_visto_en));
   if(!its.length) return;
   try {
     const patch=bolsaPatch(true);
@@ -5640,7 +5699,7 @@ async function lvrCargar(){
     // 3) Insertar todas las unidades de una sola vez
     const filas=[];
     plan.forEach(x=>{
-      const mk=pre=>({carrito_id:carritoId,prenda_id:x.p.id,talla:x.r.talla,color:x.r.color||'',precio_unitario:lvrUnit(x.r),estado_bolsa:'sin_agregar',estado_pago:'pendiente',monto_pagado:0,preventa:pre,preventa_fecha_estimada:pre?fechaPre:null});
+      const mk=pre=>{ const o={carrito_id:carritoId,prenda_id:x.p.id,talla:x.r.talla,color:x.r.color||'',precio_unitario:lvrUnit(x.r),estado_bolsa:'sin_agregar',estado_pago:'pendiente',monto_pagado:0,preventa:pre,preventa_fecha_estimada:pre?fechaPre:null}; if(x.r.aviso){ o.aviso_empaque=x.r.aviso; o.aviso_tipo=x.r.aviso_tipo||'otro'; } return o; };
       for(let i=0;i<x.normales;i++) filas.push(mk(false));
       for(let i=0;i<x.pre;i++) filas.push(mk(true));
     });
