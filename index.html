@@ -7873,7 +7873,7 @@ function renderTrackingPage(ped){
   };
   const b=banners[ped.estado]||banners.pago_pendiente;
   document.getElementById('trk-banner').style.cssText=`background:${b.bg};color:${b.c};border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:3px;margin:12px 16px 0`;
-  document.getElementById('trk-banner').innerHTML=`<div style="font-weight:600;font-size:13px">${b.lbl}</div><div style="font-size:12px;opacity:.85">${b.sub}</div>`+(ped.shalom_orden?`<div style="font-size:12px;margin-top:4px">N.º de orden <strong>${ped.shalom_orden}</strong> · Código <strong>${ped.shalom_clave||'—'}</strong> · <a href="${BR_URL_BASE}?envio=${ped.id}" style="color:inherit;font-weight:600">Ver mi boleta</a></div>`:'');
+  document.getElementById('trk-banner').innerHTML=`<div style="font-weight:600;font-size:13px">${b.lbl}</div><div style="font-size:12px;opacity:.85">${b.sub}</div>`+(ped.shalom_orden?`<div style="font-size:12px;margin-top:4px">N.º de orden <strong>${ped.shalom_orden}</strong> · Código <strong>${ped.shalom_clave||'—'}</strong> · Clave para recoger <strong>1705</strong> · <a href="${BR_URL_BASE}?envio=${ped.id}" style="color:inherit;font-weight:600">Ver mi boleta</a></div>`:'');
 
   // Aviso aparte (no forma parte del saldo interno del sistema) — el motorizado cobra el envío en la puerta
   const notaEnvio = document.getElementById('trk-envio-nota');
@@ -11808,6 +11808,7 @@ async function showEnvio(id){
       <div style="font-size:13px;color:#6b6a65;margin:4px 0 14px">${rgBrEsc(ref)} · enviado por Shalom${fe?' el '+rgBrEsc(fe):''}</div>
       <div style="background:#F7F5F2;border-radius:10px;padding:12px 14px;margin-bottom:10px"><div style="font-size:12px;color:#6b6a65">Recoge en la agencia</div><div style="font-size:16px;font-weight:600">${rgBrEsc(c.direccion||'—')}</div><div style="font-size:13px;color:#6b6a65">${rgBrEsc(c.distrito||'')}</div></div>
       <div style="display:flex;gap:10px;margin-bottom:12px"><div style="flex:1.4;background:#F7F5F2;border-radius:10px;padding:12px 14px"><div style="font-size:12px;color:#6b6a65">N.º de orden</div><div style="font-size:20px;font-weight:700;letter-spacing:1px">${rgBrEsc(p.shalom_orden)}</div></div><div style="flex:1;background:#F7F5F2;border-radius:10px;padding:12px 14px"><div style="font-size:12px;color:#6b6a65">Código</div><div style="font-size:20px;font-weight:700;letter-spacing:2px">${rgBrEsc(p.shalom_clave||'—')}</div></div></div>
+      <div style="background:#FFF4E5;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px">🔐 Clave para recoger: <strong style="font-size:18px;letter-spacing:2px">1705</strong></div>
       <div style="font-size:13px;color:#4a4943;margin-bottom:12px">Para recogerlo, lleva tu <strong>DNI</strong> y estos datos. Puedes seguir tu envío en <strong>shalom.com.pe</strong>.</div>
       ${p.shalom_foto?`<div style="font-size:12px;color:#6b6a65;margin-bottom:6px">Tu boleta</div><a href="${rgBrEsc(p.shalom_foto)}" target="_blank"><img src="${rgBrEsc(p.shalom_foto)}" style="width:100%;border-radius:10px;border:1px solid #ece9e3"></a>`:''}
       <div style="text-align:center;font-size:13px;margin-top:14px;color:#6b6a65">Gracias por tu compra en Jassmin 🌸</div></div>`;
