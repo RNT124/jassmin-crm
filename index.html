@@ -1627,6 +1627,7 @@ td.empty-state{padding:20px;text-align:center}
           <div id="sh-resumen" style="font-size:12.5px;margin-bottom:8px"></div>
           <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px">
             <div class="tabs" id="sh-filtros" style="margin:0;border:none"><div class="tab active" data-f="todos" onclick="shFiltrar('todos')">Todas</div><div class="tab" data-f="listo" onclick="shFiltrar('listo')">✅ Listas</div><div class="tab" data-f="revisar" onclick="shFiltrar('revisar')">⚠️ Revisar</div><div class="tab" data-f="confirmado" onclick="shFiltrar('confirmado')">📦 Confirmadas</div></div>
+            <button class="btn btn-sm" id="sh-btn-seltodas" style="display:none" onclick="shSelTodas()">☑ Seleccionar todas las listas</button>
             <button class="btn btn-sm btn-primary" id="sh-btn-todas" style="display:none" onclick="shConfirmarTodas()">✅ Confirmar las revisadas</button>
           </div>
           <div id="sh-lista"></div>
@@ -11616,7 +11617,8 @@ function shRender(){
   const rs = shRows.map(r=>({r, st:shEstadoFila(r)}));
   const res = shResumen();
   document.getElementById('sh-resumen').innerHTML = shRows.length ? `Total <strong>${res.total}</strong> · ✅ listas <strong>${res.listo}</strong> (revisadas <strong>${res.rev}</strong>) · ⚠️ revisar <strong>${res.revisar}</strong> · 📦 confirmadas <strong>${res.conf}</strong>` : '';
-  const bt = document.getElementById('sh-btn-todas'); bt.style.display = res.rev ? '' : 'none'; bt.textContent = '✅ Confirmar las '+res.rev+' revisadas';
+  const bt = document.getElementById('sh-btn-todas'); bt.style.display = res.rev ? '' : 'none'; bt.textContent = '✅ Confirmar las '+res.rev+' seleccionadas';
+  const bs = document.getElementById('sh-btn-seltodas'); if(bs){ const todas = res.listo>0 && res.rev===res.listo; bs.style.display = res.listo ? '' : 'none'; bs.textContent = todas ? '☐ Quitar selección' : '☑ Seleccionar todas las listas ('+res.listo+')'; }
   const vis = rs.filter(x=> shFiltro==='todos' || (shFiltro==='listo' && x.st==='listo') || (shFiltro==='revisar' && (x.st==='revisar'||x.st==='error')) || (shFiltro==='confirmado' && x.st==='confirmado'));
   vis.sort((a,b)=> String(a.r.cli?.nombre||'zzz').localeCompare(String(b.r.cli?.nombre||'zzz')));
   document.querySelectorAll('#sh-filtros .tab').forEach(t=>t.classList.toggle('active', t.dataset.f===shFiltro));
@@ -11647,6 +11649,13 @@ function shFilaHtml(r, st){
   return `<div class="card" style="margin-bottom:8px;display:flex;gap:10px;border-left:3px solid ${col}">${thumb}<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start"><div>${cliHtml}${pedHtml}</div>${badge}</div>${campos}${probs}${chk}${buscar}${acciones}</div></div>`;
 }
 function shSetCampo(k,campo,v){ const r=shRows.find(x=>x.k===k); if(!r) return; v=String(v||'').trim().toUpperCase(); if(campo==='orden') v=v.replace(/\D/g,''); r[campo]=v; r.revisado=true; shRender(); }
+function shSelTodas(){
+  const listas = shRows.filter(r=>shEstadoFila(r)==='listo');
+  const todas = listas.length && listas.every(r=>r.revisado);
+  if(!todas && !confirm('Vas a marcar '+listas.length+' boleta(s) "✅ lista" como revisadas.\n\nSolo hazlo si ya comparaste el N.º de orden y el código con las fotos (a veces se confunden 8, 9 o 0).\n\nLas que dicen "⚠️ revisar" no se incluyen.')) return;
+  listas.forEach(r=>r.revisado=!todas);
+  shRender();
+}
 function shRevisado(k,v){ const r=shRows.find(x=>x.k===k); if(r){ r.revisado=!!v; shRender(); } }
 function shQuitar(k){ shRows = shRows.filter(r=>r.k!==k); shRender(); }
 async function shElegirCli(k, id){ const r=shRows.find(x=>x.k===k); const c=shClientes.find(x=>String(x.id)===String(id)); if(!r||!c) return; await shAsignar(r,c); r.sugerida=null; shRender(); }
