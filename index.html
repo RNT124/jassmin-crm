@@ -11756,7 +11756,7 @@ async function shCargarAvisar(){
 function shMensaje(p){
   const c=p.cli||{}, nom=String(c.nombre||'').trim().split(/\s+/)[0]||'';
   const nomC = nom ? nom.charAt(0).toUpperCase()+nom.slice(1).toLowerCase() : '';
-  return `Hola ${nomC} 🌸 ¡Tu pedido ya fue enviado por Shalom! 📦\n\n📍 Agencia: ${c.direccion||''}${c.distrito?' ('+c.distrito+')':''}\n🔢 N.º de orden: ${p.shalom_orden}\n🔑 Código: ${p.shalom_clave}\n\nAquí ves tu boleta y el seguimiento 👇\n${BR_URL_BASE}?envio=${p.id}\n\n¡Gracias por tu compra! 💕`;
+  return `Hola ${nomC} 🌸 ¡Tu pedido ya fue enviado por Shalom! 📦\n\n📍 Agencia: ${c.direccion||''}${c.distrito?' ('+c.distrito+')':''}\n🔢 N.º de orden: ${p.shalom_orden}\n🔑 Código: ${p.shalom_clave}\n🔐 Clave para recoger: 1705\n\nAquí ves tu boleta y el seguimiento 👇\n${BR_URL_BASE}?envio=${p.id}\n\n¡Gracias por tu compra! 💕`;
 }
 function shAvFiltrar(f){ shAvFiltro=f; shAvRender(); }
 function shAvRender(){
