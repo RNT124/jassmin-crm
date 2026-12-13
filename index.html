@@ -2770,7 +2770,41 @@ function cpcRender(){
   const bt=document.getElementById('cpc-btn-todas');
   bt.style.display=val.length&&['pendiente','validado'].includes(cpcFiltro)?'inline-block':'none';
   bt.textContent=`✅ Confirmar las ${val.length} validadas`;
+  // Pendientes: orden por registro, pero las compras de una misma clienta salen juntas
+  // (en la posición de su compra más antigua)
+  if(['pendiente','validado','revisar'].includes(cpcFiltro) && lista.length){
+    const grupos=cpcAgrupar(lista);
+    box.innerHTML=grupos.map(g=>{
+      if(g.length===1) return cpcCardHtml(g[0]);
+      const nom=cpcEsc(g.map(c=>c.cliente_nombre).find(Boolean)||g[0].chat_nombre||'Clienta');
+      return `<div style="border-left:4px solid var(--pink);padding-left:8px;margin-bottom:10px">
+        <div style="font-size:12.5px;font-weight:600;color:var(--pink-dark,#b0306a);margin:2px 0 6px">👥 ${nom} tiene ${g.length} compras en la bandeja — se suman al mismo pedido</div>
+        ${g.map(cpcCardHtml).join('')}</div>`;
+    }).join('');
+    return;
+  }
   box.innerHTML=lista.length?lista.map(cpcCardHtml).join(''):`<div class="text-hint text-sm" style="padding:20px">${q?'Ninguna compra coincide con la búsqueda.':'No hay compras aquí.'}</div>`;
+}
+// Llaves para reconocer a la misma clienta: celular (9 dígitos), usuario @ o nombre completo
+function cpcLlaves(c){
+  const k=[];
+  const tel=String(c.telefono||'').replace(/\D/g,'').slice(-9);
+  if(tel.length===9) k.push('t'+tel);
+  const telChat=String(c.chat_nombre||'').replace(/\(.*?\)/g,'').replace(/\D/g,'');
+  if(telChat.length>=9) k.push('t'+telChat.slice(-9));
+  const h=String(c.chat_nombre||'').match(/@[\w.]+/); if(h) k.push('h'+h[0].toLowerCase());
+  const n=lvrNorm(c.cliente_nombre||'').trim().replace(/\s+/g,' ');
+  if(n.split(' ').length>=2) k.push('n'+n);
+  return k;
+}
+function cpcAgrupar(lista){
+  const padre=lista.map((_,i)=>i);
+  const raiz=i=>padre[i]===i?i:(padre[i]=raiz(padre[i]));
+  const visto={};
+  lista.forEach((c,i)=>cpcLlaves(c).forEach(k=>{ if(visto[k]===undefined) visto[k]=i; else padre[raiz(i)]=raiz(visto[k]); }));
+  const orden=[], mapa={};
+  lista.forEach((c,i)=>{ const r=raiz(i); if(!mapa[r]){ mapa[r]=[]; orden.push(mapa[r]); } mapa[r].push(c); });
+  return orden; // cada grupo aparece donde está su compra más antigua; dentro, por fecha de registro
 }
 function cpcValBadge(c){
   if(c.validacion==='validado') return '<span class="badge badge-ok">✅ Yape validado</span>';
