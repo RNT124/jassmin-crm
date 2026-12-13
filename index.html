@@ -2710,9 +2710,7 @@ function cpcProblemas(c){
     const p=cpcPrenda(it.prenda_id);
     if(!p){ pr.push('"'+(it.texto||it.prenda_nombre||'prenda')+'" no está en el catálogo'); return; }
     if(!it.talla) pr.push(p.nombre+': falta la talla');
-    else { const combos=lvrCombos(p.id);
-      if(combos.length && !combos.some(s=>s.talla===it.talla)) pr.push(p.nombre+': la talla "'+it.talla+'" no existe en su stock — elige '+[...new Set(combos.map(s=>s.talla))].join(' / ')+' en Editar');
-      else if(combos.length && it.color && !combos.some(s=>s.talla===it.talla && (s.color||'')===it.color)) pr.push(p.nombre+': el color "'+it.color+'" no existe en su stock (talla '+it.talla+') — elige '+[...new Set(combos.filter(s=>s.talla===it.talla).map(s=>s.color))].join(' / ')+' en Editar'); }
+
     const pideColor=lvrColoresDe({prendaId:p.id,talla:it.talla,color:''}).length>0;
     if(pideColor && !it.color) pr.push(p.nombre+': falta el color');
   });
@@ -2835,9 +2833,14 @@ function cpcCardHtml(c){
     const marcaYa=pend&&ya?`<div><span class="badge badge-gray" style="font-size:9.5px">${falta?ya+' ya registrada'+(ya>1?'s':'')+' · se agrega'+(falta>1?'n '+falta:' 1'):'✓ ya está en su pedido — no se vuelve a cargar'}</span></div>`:'';
     const desc=p && Number(it.precio)!==Number(p.precio);
     const qSt=(pend&&p&&falta)?lvrStockQty(p.id,it.talla||'',it.color||''):null;
+    let avisoStock='';
+    if(pend&&p&&it.talla){ const combos=lvrCombos(p.id);
+      if(combos.length && !combos.some(s=>s.talla===it.talla)) avisoStock=`⚠️ La talla "${cpcEsc(it.talla)}" no existe en su stock (hay ${cpcEsc([...new Set(combos.map(s=>s.talla))].join(' / '))}) — no se descontará de una talla`;
+      else if(combos.length && it.color && !combos.some(s=>s.talla===it.talla && (s.color||'')===it.color)) avisoStock=`⚠️ El color "${cpcEsc(it.color)}" no existe en su stock (hay ${cpcEsc([...new Set(combos.filter(s=>s.talla===it.talla).map(s=>s.color))].join(' / '))}) — no se descontará de un color`; }
+    const marcaStock=avisoStock?`<div><span class="badge badge-warn" style="font-size:9.5px;white-space:normal">${avisoStock}</span></div>`:'';
     const marcaPre=(qSt!==null&&qSt<falta)?`<div><span class="badge badge-warn" style="font-size:9.5px">⏳ Sin stock (${qSt}) — al confirmar te pedirá los días de llegada (pre-venta)</span></div>`:'';
     return `<tr>
-      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${it.aviso?`<div style="margin-top:3px;font-size:11px;padding:3px 6px;border-radius:6px;background:#fff3c4;display:inline-block">📦 Aviso para empaque — ${cpcEsc((AVISO_TIPOS[it.aviso_tipo]||AVISO_TIPOS.otro)+': '+it.aviso)}</div>`:''}${marcaYa}${marcaPre}${cajaSug}</td>
+      <td${pend&&ya&&!falta?' style="opacity:.55"':''}>${p?cpcEsc(p.nombre):`<span style="color:var(--red)">⚠ ${cpcEsc(it.texto||it.prenda_nombre||'?')}</span>`}${p&&it.texto?`<div class="text-hint" style="font-size:10.5px">${cpcEsc(it.texto)}</div>`:''}${it.aviso?`<div style="margin-top:3px;font-size:11px;padding:3px 6px;border-radius:6px;background:#fff3c4;display:inline-block">📦 Aviso para empaque — ${cpcEsc((AVISO_TIPOS[it.aviso_tipo]||AVISO_TIPOS.otro)+': '+it.aviso)}</div>`:''}${marcaYa}${marcaStock}${marcaPre}${cajaSug}</td>
       <td${ambar}>${it.talla?cpcEsc(it.talla):'<span style="color:var(--red)">—</span>'}</td>
       <td${ambar}>${cpcEsc(it.color||'')}</td>
       <td style="text-align:center">${Number(it.cant)||1}</td>
