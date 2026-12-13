@@ -2915,7 +2915,6 @@ function cpcEditar(id){
   document.getElementById('modal-cpc-editar').classList.add('open');
 }
 function cpceRenderItems(){
-  const opsPrendas=(DB.prendas||[]).map(p=>`<option value="${p.id}">${cpcEsc(p.nombre)}</option>`).join('');
   document.getElementById('cpce-items').innerHTML=cpcEditItems.map((it,i)=>{
     const r={prendaId:it.prenda_id||'',talla:it.talla||'',color:it.color||''};
     const p=cpcPrenda(it.prenda_id);
@@ -2924,7 +2923,11 @@ function cpceRenderItems(){
       ${it.texto?`<div class="text-hint" style="font-size:11px;margin-bottom:4px">Resumen: "${cpcEsc(it.texto)}"</div>`:''}
       ${it.sugerido&&it.motivo?`<div style="font-size:11px;margin-bottom:4px;color:var(--amber-dark)">🤔 ${cpcEsc(it.motivo)}</div>`:''}
       <div style="display:grid;grid-template-columns:2fr 1fr 1fr 60px 80px 24px;gap:5px;align-items:center">
-        <select onchange="cpceSet(${i},'prenda_id',this.value)"><option value="">— Elegir prenda —</option>${opsPrendas.replace(`value="${it.prenda_id}"`,`value="${it.prenda_id}" selected`)}</select>
+        <div class="lvr-combo">
+          <input id="cpce-q-${i}" type="text" style="width:100%" placeholder="🔍 Buscar prenda… ej: zara" value="${cpcEsc(p?p.nombre:'')}" autocomplete="off"
+            oninput="cpceBuscar(${i},this.value)" onfocus="this.select();cpceBuscar(${i},this.value===(cpcPrenda(cpcEditItems[${i}].prenda_id)||{}).nombre?'':this.value)" onkeydown="cpceKey(event,${i})">
+          <div class="lvr-list" id="cpce-l-${i}" style="display:none"></div>
+        </div>
         <select onchange="cpceSet(${i},'talla',this.value)" ${p?'':'disabled'}>${lvrOptHtml(tallas,it.talla||'','Talla')}</select>
         <select onchange="cpceSet(${i},'color',this.value)" ${p&&colores.length?'':'disabled'}>${colores.length?lvrOptHtml(colores,it.color||'','Color'):'<option value="">Sin color</option>'}</select>
         <input type="number" min="1" value="${Number(it.cant)||1}" oninput="cpceSet(${i},'cant',this.value)">
@@ -2960,6 +2963,52 @@ function cpceSet(i,campo,val){
   }
   it[campo]=val;
 }
+// Buscador de prenda (igual que Registro Live): escribe y filtra; vacío → sugeridas por el resumen
+let cpceLista=[], cpceAct=0;
+const CPCE_IGNORAR=new Set(['blusa','blusita','talla','color','standar','estandar','negro','negrita','negrito','marron','blanco','beige','perla','verde','rojo','azul','celeste','rosado','rosa','amarillo','mantequilla','plomo','gris','crema','vino','morado','con','los','las','del','para','resumen']);
+function cpceSugeridas(texto){
+  const ws=[...new Set(lvrNorm(texto||'').split(/[^a-z0-9ñ]+/).filter(w=>w.length>=3&&!/^\d+$/.test(w)&&!CPCE_IGNORAR.has(w)))];
+  if(!ws.length) return [];
+  return (DB.prendas||[]).map(p=>{ const h=lvrNorm(p.nombre+' '+(p.categoria||'')); return {p,n:ws.filter(w=>h.includes(w)).length}; })
+    .filter(x=>x.n>0).sort((a,b)=>b.n-a.n||lvrStockTotal(b.p)-lvrStockTotal(a.p)).slice(0,15).map(x=>x.p);
+}
+function cpceBuscar(i,txt){
+  const it=cpcEditItems[i]; const l=document.getElementById('cpce-l-'+i); if(!it||!l) return;
+  document.querySelectorAll('[id^="cpce-l-"]').forEach(el=>{ if(el!==l) el.style.display='none'; });
+  let res, titulo='';
+  if(!txt.trim()){ res=cpceSugeridas(it.texto); if(res.length) titulo='Sugeridas por el resumen'; else res=lvrFiltrar(''); }
+  else res=lvrFiltrar(txt);
+  cpceLista=res; cpceAct=0;
+  const pidio=lvrNorm(it.color||'');
+  l.innerHTML=(titulo?`<div class="lvr-empty" style="text-align:left;font-weight:600">${titulo}</div>`:'')+(res.length? res.map((p,j)=>{
+    const st=lvrStockTotal(p);
+    const tieneColor=pidio && lvrCombos(p.id).some(s=>(s.cantidad||0)>0 && lvrNorm(s.color||'').includes(pidio));
+    return `<div class="lvr-opt${j===0?' on':''}" onmousedown="event.preventDefault();cpceElegir(${i},'${p.id}')">
+      <div>${cpcEsc(p.nombre)}<small>${cpcEsc(p.codigo||'')}${p.categoria?' · '+cpcEsc(p.categoria):''} · ${st>0?st+' disp.':'agotado'}${tieneColor?' · ✅ hay '+cpcEsc(it.color):''}</small></div>
+      <span class="p">S/ ${p.precio}</span></div>`;
+  }).join('') : '<div class="lvr-empty">Sin resultados — prueba con otra palabra</div>');
+  l.style.display='block';
+}
+function cpceKey(e,i){
+  const l=document.getElementById('cpce-l-'+i); if(!l) return;
+  const abierta=l.style.display!=='none';
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    if(!abierta){ cpceBuscar(i,e.target.value); return; }
+    e.preventDefault(); const n=cpceLista.length; if(!n) return;
+    cpceAct=(cpceAct+(e.key==='ArrowDown'?1:-1)+n)%n;
+    l.querySelectorAll('.lvr-opt').forEach((el,j)=>{ el.classList.toggle('on',j===cpceAct); if(j===cpceAct) el.scrollIntoView({block:'nearest'}); });
+  } else if(e.key==='Enter'){ if(abierta&&cpceLista[cpceAct]){ e.preventDefault(); cpceElegir(i,cpceLista[cpceAct].id); } }
+  else if(e.key==='Escape'){ l.style.display='none'; }
+}
+function cpceElegir(i,prendaId){
+  const it=cpcEditItems[i]; if(!it) return;
+  const pidioColor=it.color||'';
+  cpceSet(i,'prenda_id',prendaId);
+  // si la prenda tiene el color que pidió la clienta, lo deja elegido
+  if(pidioColor){ const cols=lvrColoresDe({prendaId,talla:it.talla||'',color:''}); const m=cols.find(c=>lvrNorm(c.v)===lvrNorm(pidioColor))||cols.find(c=>lvrNorm(c.v).includes(lvrNorm(pidioColor))); if(m){ it.color=m.v; cpceRenderItems(); } }
+  const sig=document.querySelector(`#cpce-items > div:nth-child(${i+1}) select`); if(sig) sig.focus();
+}
+document.addEventListener('mousedown',e=>{ if(!e.target.closest||!e.target.closest('#cpce-items .lvr-combo')) document.querySelectorAll('[id^="cpce-l-"]').forEach(el=>el.style.display='none'); });
 function cpceAgregarItem(){ cpcEditItems.push({texto:'',prenda_id:null,talla:'',color:'',precio:null,cant:1}); cpceRenderItems(); }
 function cpceQuitar(i){ cpcEditItems.splice(i,1); cpceRenderItems(); }
 async function cpceGuardar(){
