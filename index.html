@@ -301,7 +301,8 @@ td.empty-state{padding:20px;text-align:center}
 /* MODAL */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;align-items:center;justify-content:center}
 .modal-overlay.open{display:flex}
-.modal{background:var(--surface);border-radius:var(--radius-lg);padding:20px;width:100%;max-width:440px;margin:16px}
+.modal{background:var(--surface);border-radius:var(--radius-lg);padding:20px;width:100%;max-width:440px;margin:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.modal>.modal-footer{position:sticky;bottom:-20px;background:var(--surface);margin-bottom:-20px;padding-bottom:14px;z-index:2}
 .modal-title{font-size:15px;font-weight:600;color:var(--text);margin-bottom:14px}
 .modal-footer{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:0.5px solid var(--border)}
 
