@@ -2710,6 +2710,7 @@ function cpcProblemas(c){
     const p=cpcPrenda(it.prenda_id);
     if(!p){ pr.push('"'+(it.texto||it.prenda_nombre||'prenda')+'" no está en el catálogo'); return; }
     if(!it.talla) pr.push(p.nombre+': falta la talla');
+    else { const combos=lvrCombos(p.id); if(combos.length && !combos.some(s=>s.talla===it.talla)) pr.push(p.nombre+': la talla "'+it.talla+'" no existe en su stock — elige '+[...new Set(combos.map(s=>s.talla))].join(' / ')+' en Editar'); }
     const pideColor=lvrColoresDe({prendaId:p.id,talla:it.talla,color:''}).length>0;
     if(pideColor && !it.color) pr.push(p.nombre+': falta el color');
   });
