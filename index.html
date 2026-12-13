@@ -5807,6 +5807,8 @@ async function lvrCargar(){
       for(let i=0;i<x.normales;i++) filas.push(mk(false));
       for(let i=0;i<x.pre;i++) filas.push(mk(true));
     });
+    // La base exige que todas las filas tengan los mismos campos: si alguna lleva aviso, todas llevan aviso (vacío = null)
+    if(filas.some(o=>'aviso_empaque' in o)) filas.forEach(o=>{ if(!('aviso_empaque' in o)){ o.aviso_empaque=null; o.aviso_tipo=null; } });
     const creados=await dbPost('carrito_items',filas);
     if(!Array.isArray(creados)||creados.length!==filas.length){ throw new Error('No se guardaron todas las prendas — revisa el carrito'); }
     creados.forEach(it=>{
