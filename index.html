@@ -1663,7 +1663,7 @@ td.empty-state{padding:20px;text-align:center}
               <div class="tab" data-u="moto" onclick="empSetUrg('moto')">🚀 Urgente motorizado <span id="emp-urg-moto"></span></div>
               <div class="tab" data-u="shalom" onclick="empSetUrg('shalom')">🚀 Urgente Shalom <span id="emp-urg-shalom"></span></div>
             </div>
-            <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre o DNI..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
+            <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre, DNI o prenda (ej. zara negro)..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
             <button class="btn btn-sm" onclick="loadEmpaquetado()">↻ Actualizar</button>
           </div>
         </div>
@@ -3499,9 +3499,12 @@ function empRender(){
   const tieneTab = g=>g.items.some(empTab==='por'?pend:(it=>!pend(it)));
   const cnt={moto:0,shalom:0}; empData.forEach(g=>{ const u=empUrgTipo(g.cliente); if(cnt[u]!==undefined && tieneTab(g)) cnt[u]++; });
   set('emp-urg-moto','('+cnt.moto+')'); set('emp-urg-shalom','('+cnt.shalom+')');
+  const qWords=q?q.split(/\s+/).filter(Boolean):[];
+  const enTab = it=>empTab==='por'?pend(it):!pend(it);
+  const itemHit = it=>{ if(!qWords.length) return false; const h=lvrNorm((it.prendas?.nombre||'')+' '+(it.color||'')+' '+(it.talla||'')); return qWords.every(w=>h.includes(w)); };
   let lista = empData.filter(g=>{
     if(empUrg && empUrgTipo(g.cliente)!==empUrg) return false;
-    if(q){ const h=lvrNorm((g.cliente.nombre||'')+' '+(g.cliente.telefono||'')+' '+(g.cliente.dni||'')); if(!h.includes(q)) return false; }
+    if(q){ const h=lvrNorm((g.cliente.nombre||'')+' '+(g.cliente.telefono||'')+' '+(g.cliente.dni||'')); if(!h.includes(q) && !g.items.some(it=>enTab(it)&&itemHit(it))) return false; }
     return g.items.some(empTab==='por'?pend:(it=>!pend(it)));
   });
   if(empTab==='por'){
@@ -3517,7 +3520,7 @@ function empRender(){
     });
   }
   if(!lista.length){
-    box.innerHTML=`<div class="card" style="text-align:center;padding:36px;color:var(--text3)">${empUrg?'No hay urgentes de este tipo en esta pestaña':(empTab==='por'?'🎉 No hay prendas pendientes de empaquetar':'Aún no hay bolsas armadas')}</div>`;
+    box.innerHTML=`<div class="card" style="text-align:center;padding:36px;color:var(--text3)">${q?'No hay resultados para “'+lvrEsc(q)+'” en esta pestaña':empUrg?'No hay urgentes de este tipo en esta pestaña':(empTab==='por'?'🎉 No hay prendas pendientes de empaquetar':'Aún no hay bolsas armadas')}</div>`;
     return;
   }
   box.innerHTML = lista.map(g=>{
@@ -3536,10 +3539,10 @@ function empRender(){
           ? `<span class="badge badge-warn" title="Aún no llega la mercadería">⏳ Pre-venta</span>${(currentUser&&currentUser.rol!=='trabajador'&&it.estado_pago!=='confirmado')?` <button class="btn btn-xs" title="Cambiar por la misma prenda de otra clienta que sí tiene stock" onclick="empIntercambiar('${it.id}')">⇄ Intercambiar</button>`:''}`
           : (avisoPend?`<button class="btn btn-sm" disabled style="opacity:.5;cursor:not-allowed" title="Primero lee el aviso y marca Visto">📦 A la bolsa</button>`:`<button class="btn btn-sm btn-success" onclick="empMeter('${it.id}',true)">📦 A la bolsa</button>`);
         const editAv = (currentUser&&currentUser.rol!=='trabajador')?` <a href="#" style="font-size:11px" onclick="empAvisoEditar('${it.id}');return false">${it.aviso_empaque?'✏️ aviso':'＋ aviso'}</a>`:'';
-        return `<div class="emp-row"${avisoPend?' style="background:#fffbea"':''}><div class="emp-c-n"><strong>${nom}</strong><small>registrada ${empFmtFecha(it.agregado_en)}${editAv}</small>${avisoHtml(it,true)}</div><div class="emp-c-t"${it.aviso_tipo==='talla'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${talla}</div><div class="emp-c-c"${it.aviso_tipo==='color'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b">${btn}</div></div>`;
+        return `<div class="emp-row"${(avisoPend||itemHit(it))?' style="background:#fffbea"':''}><div class="emp-c-n"><strong>${nom}</strong><small>registrada ${empFmtFecha(it.agregado_en)}${editAv}</small>${avisoHtml(it,true)}</div><div class="emp-c-t"${it.aviso_tipo==='talla'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${talla}</div><div class="emp-c-c"${it.aviso_tipo==='color'&&it.aviso_empaque?' style="color:#b7791f;font-weight:700"':''}>${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b">${btn}</div></div>`;
       }
       const quien = (it.bolsa_por||it.bolsa_en) ? `<small>📦 ${lvrEsc(it.bolsa_por||'')} ${it.bolsa_en?'· '+empFmtFecha(it.bolsa_en):''}</small>` : '';
-      return `<div class="emp-row"><div class="emp-c-n"><strong>${nom}</strong>${quien}${avisoHtml(it,false)}</div><div class="emp-c-t">${talla}</div><div class="emp-c-c">${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b"><button class="btn btn-sm" onclick="empMeter('${it.id}',false)">↩ Sacar</button></div></div>`;
+      return `<div class="emp-row"${itemHit(it)?' style="background:#fffbea"':''}><div class="emp-c-n"><strong>${nom}</strong>${quien}${avisoHtml(it,false)}</div><div class="emp-c-t">${talla}</div><div class="emp-c-c">${color}</div><div class="emp-c-p">S/ ${it.precio_unitario}</div><div class="emp-c-b"><button class="btn btn-sm" onclick="empMeter('${it.id}',false)">↩ Sacar</button></div></div>`;
     }).join('');
     let pie='';
     if(empTab==='por'){
