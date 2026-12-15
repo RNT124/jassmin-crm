@@ -1239,6 +1239,11 @@ td.empty-state{padding:20px;text-align:center}
         </div>
         <div style="padding:0 0 12px 0">
           <input id="urgentes-search" type="text" placeholder="🔍 Buscar por DNI o celular..." style="width:100%;max-width:320px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px" oninput="filtrarUrgentes(this.value)">
+          <span id="urg-imp-filtros" style="display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle;flex-wrap:wrap">
+            <button class="btn btn-sm urg-imp-btn" data-f="todos" onclick="urgSetImp('todos')">Todas</button>
+            <button class="btn btn-sm urg-imp-btn" data-f="si" onclick="urgSetImp('si')">🏷️ Impresas</button>
+            <button class="btn btn-sm urg-imp-btn" data-f="no" onclick="urgSetImp('no')">⬜ Sin imprimir</button>
+          </span>
         </div>
         <div id="urgentes-lista"><div class="loading">Cargando...</div></div>
       </div>
@@ -4189,12 +4194,19 @@ function setDashboardPeriodo(p){
 
 // ═══════════════════════════ CARRITOS ABIERTOS ═══════════════════════════
 let urgentesFiltro = 'todos';
+let urgImpFiltro = 'todos';
+function urgPintarImp(){
+  document.querySelectorAll('.urg-imp-btn').forEach(b=>{ const on=b.dataset.f===urgImpFiltro; b.style.background=on?'var(--primary)':''; b.style.color=on?'#fff':''; b.style.borderColor=on?'var(--primary)':''; });
+  const w=document.getElementById('urg-imp-filtros'); if(w) w.style.display = urgentesFiltro==='sin'?'none':'inline-flex';
+}
+function urgSetImp(f){ urgImpFiltro=f; urgPintarImp(); loadUrgentes(); }
 function filterUrgentes(f, el){
   urgentesFiltro = f;
   document.querySelectorAll('#pg-urgentes .tab').forEach(t=>t.classList.remove('active'));
   if(el) el.classList.add('active');
   const search=document.getElementById('urgentes-search');
   if(search) search.value='';
+  urgPintarImp();
   loadUrgentes();
 }
 
@@ -5318,6 +5330,9 @@ async function loadUrgentes(){
     if(urgentesFiltro!=='todos'){
       rows = rows.filter(({cl})=> (cl.tipo_envio_preferido||'').startsWith(urgentesFiltro==='shalom'?'shalom':'motorizado'));
     }
+    urgPintarImp();
+    if(urgImpFiltro==='si') rows = rows.filter(({ped})=>!!ped.etiqueta_en);
+    else if(urgImpFiltro==='no') rows = rows.filter(({ped})=>!ped.etiqueta_en);
 
     if(!rows.length){
       document.getElementById('urgentes-lista').innerHTML = `<div class="card" style="text-align:center;padding:32px">
