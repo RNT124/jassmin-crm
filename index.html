@@ -1609,6 +1609,7 @@ td.empty-state{padding:20px;text-align:center}
           </div>
           <button class="btn btn-sm btn-primary" id="cpc-btn-todas" style="display:none" onclick="cpcConfirmarTodas()">✅ Confirmar todas las validadas</button>
         </div>
+        <div id="cpc-pagos-hasta" style="display:none;font-size:13px;padding:9px 12px;border-radius:8px;background:#eef6ff;border:1px solid #c9def5;margin-bottom:10px"></div>
         <input id="cpc-buscar" type="text" placeholder="🔍 Buscar por celular, nombre o usuario (@)…" oninput="cpcRender()" autocomplete="off" style="width:100%;margin-bottom:10px">
         <div id="cpc-resumen" style="font-size:12.5px;margin-bottom:8px"></div>
         <div id="cpc-lista"></div>
@@ -2744,11 +2745,24 @@ async function loadPorConfirmar(){
     cpcData=await dbGet('compras_por_confirmar?select=*&order=creado_en.asc&limit=1000');
     try{ cpcMovs=await dbGet('yape_movimientos?select=id,fecha_hora,monto,pagador,mensaje,compra_id&compra_id=not.is.null&limit=5000'); }catch(e){ cpcMovs=[]; console.warn('movs',e.message); }
     try{ await cpcCargarExistentes(cpcData.filter(c=>c.estado==='pendiente')); }catch(e){ console.warn('existentes',e.message); }
+    cpcPagosHasta();
     cpcRender();
     cpcActualizarBadge();
   }catch(e){
     box.innerHTML=`<div class="card" style="color:var(--red);font-size:12.5px">No se pudo cargar la bandeja. ¿Ya corriste <strong>migracion_compras_por_confirmar.sql</strong> en Supabase?<br><span class="text-hint">${cpcEsc(e.message)}</span></div>`;
   }
+}
+// Franja informativa: hasta qué hora están cargados los pagos (último movimiento de Yape/Plin/banco)
+async function cpcPagosHasta(){
+  const el=document.getElementById('cpc-pagos-hasta'); if(!el) return;
+  try{
+    const [u]=await dbGet('yape_movimientos?select=fecha_hora&order=fecha_hora.desc&limit=1');
+    const [c]=await dbGet('yape_movimientos?select=creado_en&order=creado_en.desc&limit=1');
+    if(!u){ el.style.display='none'; return; }
+    const fmt=d=>{ const x=new Date(d); const dia=x.toLocaleDateString('es-PE',{weekday:'long',day:'2-digit',month:'2-digit',timeZone:'America/Lima'}); const h=x.toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'America/Lima'}); return dia+', '+h; };
+    el.innerHTML=`💳 <strong>Pagos cargados hasta: ${fmt(u.fecha_hora)}</strong>`+(c?` <span class="text-hint">· capturas cargadas el ${fmt(c.creado_en)}</span>`:'')+`<br><span class="text-hint" style="font-size:11.5px">Sube a "Yapes recibidos" las capturas de Movimientos desde esa hora en adelante.</span>`;
+    el.style.display='block';
+  }catch(e){ el.style.display='none'; }
 }
 function cpcFiltrar(f){
   cpcFiltro=f;
