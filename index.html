@@ -1665,6 +1665,7 @@ td.empty-state{padding:20px;text-align:center}
               <div class="tab" data-u="shalom" onclick="empSetUrg('shalom')">🚀 Urgente Shalom <span id="emp-urg-shalom"></span></div>
             </div>
             <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre, DNI o prenda (ej. zara negro)..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
+            <button class="btn btn-sm" onclick="rotAbrir()" title="Imprimir rótulos de talla y color (30×20 mm) de un modelo">🏷️ Rótulos</button>
             <button class="btn btn-sm" onclick="loadEmpaquetado()">↻ Actualizar</button>
           </div>
         </div>
@@ -10636,12 +10637,13 @@ function rotRender(){
   const cuerpo=document.getElementById('rot-cuerpo');
   if(!rotCombos.length){ cuerpo.innerHTML='<div class="text-hint">Este modelo no tiene tallas/colores registrados en stock.</div>'; document.getElementById('rot-acciones').style.display='none'; return; }
   const ej = rotCombos.find(c=>c.cant>0) || rotCombos[0];
+  const rotVeStock = !!(currentUser && currentUser.rol==='admin');
   cuerpo.innerHTML = `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
       <img id="rot-prev" style="width:180px;border:1px solid var(--border);border-radius:4px;background:#fff">
       <div style="font-size:13px"><div id="rot-total" style="font-weight:600"></div><div class="text-hint" style="font-size:11.5px">Viene con el stock actual. Cambia cualquier número o pon 0 para no imprimir esa combinación.</div></div>
     </div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Color</th><th>Talla</th><th>Stock</th><th>Rótulos</th></tr></thead><tbody>
-    ${rotCombos.map((c,i)=>`<tr><td>${rotEsc(c.color||'—')}</td><td>${rotEsc(c.talla||'—')}</td><td>${c.cant}</td><td><input type="number" min="0" value="${c.cant}" style="width:70px;padding:4px 6px" oninput="rotCombos[${i}].imp=Math.max(0,parseInt(this.value)||0);rotTotal()"></td></tr>`).join('')}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Color</th><th>Talla</th>${rotVeStock?'<th>Stock</th>':''}<th>Rótulos</th></tr></thead><tbody>
+    ${rotCombos.map((c,i)=>`<tr><td>${rotEsc(c.color||'—')}</td><td>${rotEsc(c.talla||'—')}</td>${rotVeStock?'<td>'+c.cant+'</td>':''}<td><input type="number" min="0" value="${c.cant}" style="width:70px;padding:4px 6px" oninput="rotCombos[${i}].imp=Math.max(0,parseInt(this.value)||0);rotTotal()"></td></tr>`).join('')}
     </tbody></table></div>`;
   rotCombos.forEach(c=>c.imp=c.cant);
   document.getElementById('rot-prev').src = rotCanvas(rotPrenda.nombre, ej.talla, ej.color).toDataURL('image/png');
