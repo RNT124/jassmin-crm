@@ -1437,6 +1437,7 @@ td.empty-state{padding:20px;text-align:center}
               📥 Importar Excel
               <input type="file" accept=".xlsx,.xls" style="display:none" onchange="importarInventarioExcel(this)">
             </label>
+            <button class="btn btn-sm btn-primary" onclick="rotAbrir()" title="Imprimir rótulos de talla y color (30×20 mm) de un modelo">🏷️ Rótulos</button>
             <button class="btn btn-sm" onclick="recalcularStockTotal()" title="Arregla el contador de stock si quedó desincronizado (ej. después de un import viejo)">🔄 Recalcular stock</button>
           </div>
         </div>
@@ -1829,6 +1830,23 @@ td.empty-state{padding:20px;text-align:center}
       <button class="btn btn-sm" onclick="closeModal('modal-br-compra')">Cancelar</button>
       <button class="btn btn-primary btn-sm" onclick="brGuardarCompra()">Guardar compra</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-rotulos">
+  <div class="modal" style="max-width:560px;max-height:92vh;overflow:auto">
+    <div class="modal-title">🏷️ Rótulos de prendas · 30×20 mm</div>
+    <div style="position:relative;margin-bottom:10px">
+      <input id="rot-buscar" type="text" placeholder="🔍 Escribe el modelo (ej. Blusa Zara)..." autocomplete="off" oninput="rotBuscar()" style="width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
+      <div id="rot-sug" style="position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--surface,#fff);border:1px solid var(--border);border-radius:var(--radius-sm);max-height:240px;overflow:auto;display:none"></div>
+    </div>
+    <div id="rot-cuerpo"><div class="text-hint" style="font-size:12px">Elige un modelo: saldrá un rótulo por cada prenda en stock, por talla y color. Puedes cambiar las cantidades antes de imprimir.</div></div>
+    <div id="rot-acciones" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn btn-primary btn-sm" id="rot-btn-directo" onclick="rotDirecto()">🖨️ Imprimir directo (Xprinter)</button>
+      <button class="btn btn-sm" onclick="rotImprimirPC()">🖨 Imprimir (computador)</button>
+      <button class="btn btn-sm" onclick="rotPdf()">📄 PDF</button>
+    </div>
+    <div class="modal-footer"><button class="btn btn-sm" onclick="closeModal('modal-rotulos')">Cerrar</button></div>
   </div>
 </div>
 
@@ -10467,11 +10485,11 @@ async function brEtqMostrar(lista, puedeMarcar){
   } catch(e){ box.innerHTML = '<div style="color:var(--red)">Error: '+brEsc(e.message)+'</div>'; }
 }
 // PDF de etiquetas: una página de 76x50 mm por etiqueta (imagen blanco y negro sin pérdida)
-function brEtqPdfBlob(canvases){
+function brEtqPdfBlob(canvases, mmW, mmH){
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
   const push = u8=>{ parts.push(u8); len += u8.length; };
   const str = t=>push(enc.encode(t));
-  const n = canvases.length, PW = 215.43, PH = 141.73;
+  const n = canvases.length, PW = mmW ? +(mmW*72/25.4).toFixed(2) : 215.43, PH = mmH ? +(mmH*72/25.4).toFixed(2) : 141.73;
   str('%PDF-1.4\n');
   const begin = k=>{ offs[k] = len; str(k+' 0 obj\n'); };
   begin(1); str('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
@@ -10513,10 +10531,10 @@ async function brEtqCompartir(){
 }
 // ── Impresión directa a la Xprinter XP-365B (TSPL por Bluetooth BLE o puerto COM) ──
 let etqConn = null;
-function etqTspl(cv){
+function etqTspl(cv, mmW, mmH){
   const w=cv.width, h=cv.height, wb=Math.ceil(w/8), d=cv.getContext('2d').getImageData(0,0,w,h).data, bm=new Uint8Array(wb*h);
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=(y*w+x)*4; if((d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)>=140) bm[y*wb+(x>>3)] |= (0x80>>(x&7)); }
-  const enc=new TextEncoder(), head=enc.encode('SIZE 76 mm,50 mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,'+wb+','+h+',0,'), tail=enc.encode('\r\nPRINT 1,1\r\n');
+  const enc=new TextEncoder(), head=enc.encode('SIZE '+(mmW||76)+' mm,'+(mmH||50)+' mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,'+wb+','+h+',0,'), tail=enc.encode('\r\nPRINT 1,1\r\n');
   const out=new Uint8Array(head.length+bm.length+tail.length); out.set(head,0); out.set(bm,head.length); out.set(tail,head.length+bm.length); return out;
 }
 async function etqConectar(){
@@ -10576,6 +10594,109 @@ async function brEtqMarcar(){
     if(idsBr.length) brEnvRender();
     if(idsPe.length){ try{ renderDespachoListas(); }catch(e){} if(document.getElementById('pg-urgentes')?.classList.contains('active')) loadUrgentes(); }
   } catch(e){ toast('Error: '+e.message); }
+}
+
+// ── Rótulos de prendas (modelo / talla / color) · 30×20 mm ──
+let rotPrendas = null, rotPrenda = null, rotCombos = [];
+const ROT_TALLAS = ['XS','S','M','L','XL','XXL','ESTÁNDAR','STANDAR'];
+function rotOrdTalla(t){ const u=String(t||'').toUpperCase(), i=ROT_TALLAS.indexOf(u); if(i>=0) return i; const n=parseFloat(u); return isNaN(n)?999:100+n; }
+function rotNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function rotEsc(t){ return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function rotAbrir(){
+  rotPrenda=null; rotCombos=[];
+  document.getElementById('rot-buscar').value='';
+  document.getElementById('rot-sug').style.display='none';
+  document.getElementById('rot-cuerpo').innerHTML='<div class="text-hint" style="font-size:12px">Elige un modelo: saldrá un rótulo por cada prenda en stock, por talla y color. Puedes cambiar las cantidades antes de imprimir.</div>';
+  document.getElementById('rot-acciones').style.display='none';
+  document.getElementById('modal-rotulos').classList.add('open');
+  setTimeout(()=>document.getElementById('rot-buscar').focus(),50);
+  if(!rotPrendas){ try{ rotPrendas = await dbGet('prendas?select=id,nombre,codigo&order=nombre.asc'); }catch(e){ toast('Error cargando prendas: '+e.message); rotPrendas=[]; } }
+}
+function rotBuscar(){
+  const q=rotNorm(document.getElementById('rot-buscar').value).trim(), box=document.getElementById('rot-sug');
+  if(!q||!rotPrendas){ box.style.display='none'; return; }
+  const pal=q.split(/\s+/);
+  const res=rotPrendas.filter(p=>{ const t=rotNorm(p.nombre+' '+(p.codigo||'')); return pal.every(w=>t.includes(w)); }).slice(0,15);
+  box.innerHTML = res.length ? res.map(p=>`<div style="padding:8px 12px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--border)" onmousedown="rotElegir('${p.id}')">${rotEsc(p.nombre)}${p.codigo?' <span class="text-hint" style="font-size:11px">'+rotEsc(p.codigo)+'</span>':''}</div>`).join('') : '<div class="text-hint" style="padding:8px 12px;font-size:12px">Sin resultados</div>';
+  box.style.display='block';
+}
+async function rotElegir(id){
+  rotPrenda = rotPrendas.find(p=>p.id===id);
+  document.getElementById('rot-sug').style.display='none';
+  document.getElementById('rot-buscar').value = rotPrenda.nombre;
+  const cuerpo=document.getElementById('rot-cuerpo'); cuerpo.innerHTML='<div class="loading">Cargando stock...</div>';
+  try{
+    const rows = await dbGet(`prenda_stock?prenda_id=eq.${id}&select=talla,color,cantidad`);
+    rotCombos = rows.map(r=>({talla:r.talla||'', color:r.color||'', cant:Math.max(0,r.cantidad||0)}))
+      .sort((a,b)=>a.color.localeCompare(b.color)||rotOrdTalla(a.talla)-rotOrdTalla(b.talla));
+    rotRender();
+  }catch(e){ cuerpo.innerHTML='<div style="color:var(--red)">Error: '+rotEsc(e.message)+'</div>'; }
+}
+function rotRender(){
+  const cuerpo=document.getElementById('rot-cuerpo');
+  if(!rotCombos.length){ cuerpo.innerHTML='<div class="text-hint">Este modelo no tiene tallas/colores registrados en stock.</div>'; document.getElementById('rot-acciones').style.display='none'; return; }
+  const ej = rotCombos.find(c=>c.cant>0) || rotCombos[0];
+  cuerpo.innerHTML = `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <img id="rot-prev" style="width:180px;border:1px solid var(--border);border-radius:4px;background:#fff">
+      <div style="font-size:13px"><div id="rot-total" style="font-weight:600"></div><div class="text-hint" style="font-size:11.5px">Viene con el stock actual. Cambia cualquier número o pon 0 para no imprimir esa combinación.</div></div>
+    </div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Color</th><th>Talla</th><th>Stock</th><th>Rótulos</th></tr></thead><tbody>
+    ${rotCombos.map((c,i)=>`<tr><td>${rotEsc(c.color||'—')}</td><td>${rotEsc(c.talla||'—')}</td><td>${c.cant}</td><td><input type="number" min="0" value="${c.cant}" style="width:70px;padding:4px 6px" oninput="rotCombos[${i}].imp=Math.max(0,parseInt(this.value)||0);rotTotal()"></td></tr>`).join('')}
+    </tbody></table></div>`;
+  rotCombos.forEach(c=>c.imp=c.cant);
+  document.getElementById('rot-prev').src = rotCanvas(rotPrenda.nombre, ej.talla, ej.color).toDataURL('image/png');
+  document.getElementById('rot-acciones').style.display='flex';
+  rotTotal();
+}
+function rotTotal(){ const n=rotCombos.reduce((a,c)=>a+(c.imp||0),0); const el=document.getElementById('rot-total'); if(el) el.textContent = n+' rótulo(s) para imprimir'; return n; }
+function rotFit(ctx, txt, peso, max, ancho, FONT){ let s=max; do{ ctx.font=`${peso} ${s}px ${FONT}`; if(ctx.measureText(txt).width<=ancho) break; s-=1; }while(s>8); return s; }
+function rotCanvas(modelo, talla, color){
+  const W=240, H=160, M=10, FONT='Arial, "Helvetica Neue", sans-serif';
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#000'; ctx.textBaseline='alphabetic';
+  const mod=String(modelo||'').toUpperCase();
+  const sM=rotFit(ctx, mod, 'bold', 34, W-2*M, FONT); ctx.textAlign='center'; ctx.fillText(mod, W/2, M+sM*0.85);
+  const yL=M+sM+8; ctx.fillRect(M, yL, W-2*M, 3);
+  const tal=String(talla||'').toUpperCase(), col=String(color||'').toUpperCase();
+  ctx.textAlign='left'; const sT=rotFit(ctx, tal, 'bold', 64, 100, FONT); ctx.fillText(tal, M, H-M-4);
+  ctx.font=`bold ${sT}px ${FONT}`; const wT=ctx.measureText(tal).width;
+  ctx.textAlign='right'; const sC=rotFit(ctx, col, 'bold', 30, W-2*M-wT-10, FONT); ctx.fillText(col, W-M, H-M-14);
+  const img=ctx.getImageData(0,0,W,H), d=img.data;
+  for(let i=0;i<d.length;i+=4){ const v=d[i]<160?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
+  ctx.putImageData(img,0,0);
+  return cv;
+}
+function rotLista(){
+  const out=[], cache={};
+  rotCombos.forEach(c=>{ if(!(c.imp>0)) return; const k=c.talla+'|'+c.color; if(!cache[k]) cache[k]=rotCanvas(rotPrenda.nombre,c.talla,c.color); for(let i=0;i<c.imp;i++) out.push(cache[k]); });
+  if(!out.length) toast('No hay rótulos para imprimir (todas las cantidades en 0)');
+  return out;
+}
+async function rotDirecto(){
+  const lista=rotLista(); if(!lista.length) return;
+  const btn=document.getElementById('rot-btn-directo'), txt=btn.textContent; btn.disabled=true;
+  try{
+    btn.textContent='Conectando...'; const c=await etqConectar(); let n=0;
+    for(const cv of lista){ n++; btn.textContent='Imprimiendo '+n+'/'+lista.length+'...'; await c.enviar(etqTspl(cv,30,20)); await new Promise(r=>setTimeout(r,700)); }
+    toast('✓ '+n+' rótulo(s) enviado(s) a la impresora');
+  }catch(e){ etqConn=null; if(!(e&&e.name==='NotFoundError')) toast('No se pudo imprimir: '+((e&&e.message)||e)); }
+  btn.disabled=false; btn.textContent=txt;
+}
+function rotImprimirPC(){
+  const lista=rotLista(); if(!lista.length) return;
+  const w=window.open('','_blank'); if(!w){ toast('El navegador bloqueó la ventana. Permite ventanas emergentes e intenta de nuevo.'); return; }
+  const urls={}; const imgs=lista.map(cv=>{ if(!urls[cv.__id||(cv.__id=Math.random())]) urls[cv.__id]=cv.toDataURL('image/png'); return '<img src="'+urls[cv.__id]+'">'; }).join('');
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Rótulos 30x20</title><style>@page{size:30mm 20mm;margin:0}html,body{margin:0;padding:0}img{display:block;width:30mm;height:20mm;page-break-after:always;break-after:page}</style></head><body>'+imgs+'</body></html>');
+  w.document.close(); setTimeout(()=>{ w.focus(); w.print(); },600);
+}
+async function rotPdf(){
+  const lista=rotLista(); if(!lista.length) return;
+  const blob=brEtqPdfBlob(lista,30,20);
+  const nombre='rotulos-'+rotNorm(rotPrenda.nombre).replace(/[^a-z0-9]+/g,'-')+'-'+lista.length+'.pdf';
+  const file=new File([blob],nombre,{type:'application/pdf'});
+  try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); a.remove();
+  toast('PDF descargado: '+nombre);
 }
 
 // ── Tablero de envíos (recorrido de cada pedido) ──
