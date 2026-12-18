@@ -10657,13 +10657,13 @@ function rotCanvas(modelo, talla, color){
   const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const ctx=cv.getContext('2d');
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#000'; ctx.textBaseline='alphabetic';
   const mod=String(modelo||'').toUpperCase();
-  const sM=rotFit(ctx, mod, 'bold', 34, W-2*M, FONT); ctx.textAlign='center'; ctx.fillText(mod, W/2, M+sM*0.85);
-  const yL=M+sM+8; ctx.fillRect(M, yL, W-2*M, 3);
-  ctx.font=`bold 15px ${FONT}`; ctx.textAlign='center'; ctx.fillText('JASSMIN.PE', W/2, yL+24);
+  ctx.textAlign='center'; ctx.font=`bold 17px ${FONT}`; ctx.fillText('JASSMIN.PE', W/2, M+14);
+  ctx.fillRect(M, M+21, W-2*M, 2);
+  const sM=rotFit(ctx, mod, 'bold', 30, W-2*M, FONT); ctx.textAlign='center'; ctx.fillText(mod, W/2, M+27+sM*0.9);
   const tal=String(talla||'').toUpperCase(), col=String(color||'').toUpperCase();
-  ctx.textAlign='left'; const sT=rotFit(ctx, tal, 'bold', 64, 100, FONT); ctx.fillText(tal, M, H-M-4);
+  ctx.textAlign='left'; const sT=rotFit(ctx, tal, 'bold', 58, 100, FONT); ctx.fillText(tal, M, H-M-2);
   ctx.font=`bold ${sT}px ${FONT}`; const wT=ctx.measureText(tal).width;
-  ctx.textAlign='right'; const sC=rotFit(ctx, col, 'bold', 30, W-2*M-wT-10, FONT); ctx.fillText(col, W-M, H-M-14);
+  ctx.textAlign='right'; rotFit(ctx, col, 'bold', 28, W-2*M-wT-10, FONT); ctx.fillText(col, W-M, H-M-10);
   const img=ctx.getImageData(0,0,W,H), d=img.data;
   for(let i=0;i<d.length;i+=4){ const v=d[i]<160?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
   ctx.putImageData(img,0,0);
