@@ -10659,6 +10659,7 @@ function rotCanvas(modelo, talla, color){
   const mod=String(modelo||'').toUpperCase();
   const sM=rotFit(ctx, mod, 'bold', 34, W-2*M, FONT); ctx.textAlign='center'; ctx.fillText(mod, W/2, M+sM*0.85);
   const yL=M+sM+8; ctx.fillRect(M, yL, W-2*M, 3);
+  ctx.font=`bold 15px ${FONT}`; ctx.textAlign='center'; ctx.fillText('JASSMIN.PE', W/2, yL+24);
   const tal=String(talla||'').toUpperCase(), col=String(color||'').toUpperCase();
   ctx.textAlign='left'; const sT=rotFit(ctx, tal, 'bold', 64, 100, FONT); ctx.fillText(tal, M, H-M-4);
   ctx.font=`bold ${sT}px ${FONT}`; const wT=ctx.measureText(tal).width;
