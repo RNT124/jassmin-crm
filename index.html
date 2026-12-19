@@ -1665,6 +1665,8 @@ td.empty-state{padding:20px;text-align:center}
               <div class="tab" data-u="shalom" onclick="empSetUrg('shalom')">🚀 Urgente Shalom <span id="emp-urg-shalom"></span></div>
             </div>
             <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre, DNI o prenda (ej. zara negro)..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
+            <button class="btn btn-sm" onclick="sepAbrir('sep')" title="Todas las prendas pendientes agrupadas por modelo, para sacarlas de los anaqueles">🧺 Lista para separar</button>
+            <button class="btn btn-sm" onclick="sepAbrir('pre')" title="Prendas vendidas en preventa agrupadas por modelo: lo que falta comprar">🛒 Preventas por comprar</button>
             <button class="btn btn-sm" onclick="rotAbrir()" title="Imprimir rótulos de talla y color (30×20 mm) de un modelo">🏷️ Rótulos</button>
             <button class="btn btn-sm" onclick="loadEmpaquetado()">↻ Actualizar</button>
           </div>
@@ -2059,6 +2061,21 @@ td.empty-state{padding:20px;text-align:center}
 </div>
 
 <!-- Modal: validar pago agrupado por clienta -->
+<div class="modal-overlay" id="modal-sep">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-title" id="sep-title">🧺 Lista para separar</div>
+    <div class="tabs" style="margin:0 0 8px;border:none">
+      <div class="tab" data-m="sep" onclick="sepAbrir('sep')">🧺 Para separar</div>
+      <div class="tab" data-m="pre" onclick="sepAbrir('pre')">🛒 Preventas por comprar</div>
+    </div>
+    <div class="text-hint" id="sep-info" style="font-size:12px;margin-bottom:8px"></div>
+    <div id="sep-lista"></div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="sepImprimir()">🖨 Imprimir</button>
+      <button class="btn btn-primary btn-sm" onclick="closeModal('modal-sep')">Cerrar</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-cpc-editar">
   <div class="modal" style="max-width:620px">
     <div class="modal-title">Editar compra</div>
@@ -3498,6 +3515,57 @@ async function loadEmpaquetado(){
   } catch(e){
     box.innerHTML=`<div class="text-hint text-sm" style="padding:20px;color:var(--red)">No se pudo cargar: ${lvrEsc(e.message)}</div>`;
   }
+}
+
+// ───────── Lista para separar / Preventas por comprar ─────────
+let sepModo='sep', sepGrupos=[], sepHechos={};
+const SEP_ORD=['XS','S','M','L','XL','XXL','ESTÁNDAR','STANDAR'];
+function sepOrdTalla(a,b){ const ia=SEP_ORD.indexOf(String(a).toUpperCase()), ib=SEP_ORD.indexOf(String(b).toUpperCase()); if(ia>=0||ib>=0) return (ia<0?99:ia)-(ib<0?99:ib); const na=parseFloat(a), nb=parseFloat(b); if(!isNaN(na)&&!isNaN(nb)) return na-nb; return String(a).localeCompare(String(b)); }
+function sepAbrir(modo){
+  sepModo=modo;
+  document.querySelectorAll('#modal-sep .tab').forEach(t=>t.classList.toggle('active',t.dataset.m===modo));
+  document.getElementById('sep-title').textContent = modo==='sep'?'🧺 Lista para separar':'🛒 Preventas por comprar';
+  const map={}; let nCli=new Set();
+  (empData||[]).forEach(g=>{
+    if(modo==='sep' && empUrg && empUrgTipo(g.cliente)!==empUrg) return;
+    g.items.forEach(it=>{
+      if(it.estado_bolsa==='en_bolsa') return;
+      if(modo==='sep' ? it.preventa : !it.preventa) return;
+      const nom=(it.prendas?.nombre||'Prenda').trim(), k=lvrNorm(nom);
+      const m=map[k]=map[k]||{nom,total:0,vars:{}};
+      const color=(it.color||'').trim(), talla=(it.talla||'').trim();
+      const vk=lvrNorm(color)+'|'+talla;
+      const v=m.vars[vk]=m.vars[vk]||{color,talla,n:0,quien:[]};
+      v.n++; m.total++; nCli.add(g.pedido.id);
+      v.quien.push((g.cliente.nombre||'Sin nombre')+(g.pedido.numero?' · '+g.pedido.numero:''));
+    });
+  });
+  sepGrupos=Object.values(map).sort((a,b)=>b.total-a.total||a.nom.localeCompare(b.nom));
+  sepGrupos.forEach(m=>{ m.lista=Object.values(m.vars).sort((a,b)=>a.color.localeCompare(b.color)||sepOrdTalla(a.talla,b.talla)); });
+  const tot=sepGrupos.reduce((s,m)=>s+m.total,0);
+  document.getElementById('sep-info').textContent = tot
+    ? `${tot} prenda${tot>1?'s':''} · ${sepGrupos.length} modelo${sepGrupos.length>1?'s':''} · ${nCli.size} pedido${nCli.size>1?'s':''}`+(modo==='sep'?(empUrg?' · solo urgentes '+(empUrg==='moto'?'motorizado':'Shalom'):'')+' · no incluye preventas':' · vendidas sin stock, aún no llegan')+' · toca una línea para ver de quién es'
+    : '';
+  const varTxt=v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n; };
+  document.getElementById('sep-lista').innerHTML = sepGrupos.length ? sepGrupos.map((m,i)=>`
+    <div style="border-bottom:1px solid var(--border);padding:8px 0">
+      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px"><span>${lvrEsc(m.nom.toUpperCase())}</span><span>${m.total}</span></div>
+      ${m.lista.map((v,j)=>{ const key=sepModo+'|'+lvrNorm(m.nom)+'|'+lvrNorm(v.color)+'|'+v.talla; const ok=!!sepHechos[key];
+        return `<div style="margin-top:4px"><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;${ok?'text-decoration:line-through;color:var(--text3)':''}">
+          <input type="checkbox" ${ok?'checked':''} style="width:18px;height:18px;margin:0;flex-shrink:0" onchange="sepHechos['${key.replace(/'/g,"\\'")}']=this.checked;sepAbrir(sepModo)">
+          <span onclick="event.preventDefault();const d=document.getElementById('sep-q-${i}-${j}');d.style.display=d.style.display==='none'?'block':'none'">${varTxt(v)} <span class="text-hint" style="font-size:11px">▾</span></span></label>
+          <div id="sep-q-${i}-${j}" style="display:none;font-size:11.5px;color:var(--text2);margin:2px 0 0 26px">${v.quien.map(lvrEsc).join('<br>')}</div></div>`; }).join('')}
+    </div>`).join('')
+    : `<div class="text-hint" style="text-align:center;padding:24px">${modo==='sep'?'🎉 No hay prendas pendientes por separar':'✅ No hay preventas pendientes'}</div>`;
+  document.getElementById('modal-sep').classList.add('open');
+}
+function sepImprimir(){
+  const titulo = sepModo==='sep'?'Lista para separar':'Preventas por comprar';
+  const fecha = new Date().toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true});
+  const body = sepGrupos.map(m=>`<div class="m"><div class="h"><span>${lvrEsc(m.nom.toUpperCase())}</span><span>${m.total}</span></div><div class="v">${m.lista.map(v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return '☐ '+lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n; }).join(' &nbsp; ')}</div></div>`).join('');
+  const w=window.open('','_blank'); if(!w){ toast('Permite las ventanas emergentes para imprimir'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titulo}</title><style>body{font-family:Arial,sans-serif;margin:16px;font-size:13px}h1{font-size:16px;margin:0 0 4px}.m{border-bottom:1px dashed #999;padding:6px 0}.h{display:flex;justify-content:space-between;font-weight:700}.v{margin-top:3px;line-height:1.7}</style></head><body><h1>${titulo}</h1><div style="color:#666;margin-bottom:8px">${lvrEsc(document.getElementById('sep-info').textContent.split(' · toca')[0])} · ${fecha}</div>${body||'Sin prendas'}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
 }
 function empPago(g){
   const vend=g.items.reduce((a,i)=>a+(i.precio_unitario||0),0), pag=g.items.reduce((a,i)=>a+(i.monto_pagado||0),0);
