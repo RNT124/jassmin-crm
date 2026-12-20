@@ -2866,6 +2866,7 @@ function cpcAgrupar(lista){
 function cpcValBadge(c){
   if(c.validacion==='validado') return '<span class="badge badge-ok">✅ Yape validado</span>';
   if(c.validacion==='no_encontrado') return '<span class="badge badge-danger">⚠️ No aparece en tus Yapes recibidos</span>';
+  if(c.validacion==='falta_verificar') return '<span class="badge badge-warn" title="No hay aviso automático ni captura de este pago todavía. No significa que no pagó.">🔎 Falta verificar</span>';
   return '<span class="badge badge-warn">❓ Dudoso</span>';
 }
 function cpcCardHtml(c){
