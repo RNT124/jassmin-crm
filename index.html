@@ -755,6 +755,7 @@ td.empty-state{padding:20px;text-align:center}
             <div id="rg-ex-detalle" style="font-size:12.5px;color:#1A1A18;line-height:1.8"></div>
           </div>
           <div id="rg-ex-urgente-wrap" style="display:none;margin-bottom:12px">
+            <div style="font-size:13px;font-weight:700;color:#1A1A18;margin:0 0 8px;text-align:center">¿Qué hacemos con tu pedido?</div>
             <label style="display:block;font-size:11px;color:#5F5E5A;margin-bottom:4px;text-align:left">¿Alguna indicación para tu entrega? <span style="color:#9C9A92;font-weight:400">(opcional)</span></label>
             <input type="text" id="rg-ex-nota" class="f5-input" placeholder="ej. entregar antes de las 6pm" style="margin-bottom:10px">
             <button class="f5-btn-full" style="background:#B3184A" onclick="rgSolicitarUrgente('rg-ex')">🚀 Solicitar envío aquí</button>
@@ -813,7 +814,16 @@ td.empty-state{padding:20px;text-align:center}
           </div>
 
           <div class="f5-error" id="rg-error"></div>
-          <button class="f5-btn-full" onclick="rgGuardar()">Guardar mis datos →</button>
+          <div id="rg-decision-wrap">
+            <div style="font-size:13px;font-weight:700;color:#1A1A18;margin:6px 0 8px;text-align:center">¿Qué hacemos con tu pedido?</div>
+            <label style="display:block;font-size:11px;color:#5F5E5A;margin-bottom:4px;text-align:left">¿Alguna indicación para tu entrega? <span style="color:#9C9A92;font-weight:400">(opcional)</span></label>
+            <input type="text" id="rg-form-nota" class="f5-input" placeholder="ej. entregar antes de las 6pm" style="margin-bottom:10px">
+            <button class="f5-btn-full" style="background:#B3184A" onclick="rgGuardar('enviar')">🚀 Guardar y ENVIAR mi pedido ya</button>
+            <div style="font-size:11px;color:#9C9A92;margin:4px 0 10px;text-align:center">Se prepara y sale en el próximo reparto</div>
+            <button class="f5-btn-full" style="background:#F1EFE8;color:#5F5E5A;border:1.5px solid #D9D6CC" onclick="rgGuardar('acumular')">🛍️ Guardar y SEGUIR ACUMULANDO</button>
+            <div style="font-size:11px;color:#9C9A92;margin-top:4px;text-align:center">Tu pedido queda guardado y <strong>no se envía</strong> hasta que lo pidas</div>
+          </div>
+          <button class="f5-btn-full" id="rg-guardar-simple" style="display:none" onclick="rgGuardar()">Guardar mis datos →</button>
         </div>
       </div>
 
@@ -3498,7 +3508,7 @@ async function loadEmpaquetado(){
   box.innerHTML='<div class="text-hint text-sm" style="padding:20px">Cargando…</div>';
   try {
     await empDetectarCols();
-    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado,pre_despachado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en,tipo_envio_preferido)&order=creado_en.asc&limit=1000');
+    const peds = await dbGet('pedidos?estado=in.(acumulando,listo_envio,pago_pendiente,pago_parcial,pago_completo,empaquetado,pre_despachado)&select=id,numero,estado,tipo_envio,carrito_id,cliente_id,clientes(nombre,telefono,dni,distrito,envio_urgente_en,tipo_envio_preferido,envio_decision,envio_decision_en)&order=creado_en.asc&limit=1000');
     const ids = peds.map(p=>p.carrito_id).filter(Boolean);
     let items = [];
     if(ids.length){
@@ -3568,6 +3578,13 @@ function sepImprimir(){
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titulo}</title><style>body{font-family:Arial,sans-serif;margin:16px;font-size:13px}h1{font-size:16px;margin:0 0 4px}.m{border-bottom:1px dashed #999;padding:6px 0}.h{display:flex;justify-content:space-between;font-weight:700}.v{margin-top:3px;line-height:1.7}</style></head><body><h1>${titulo}</h1><div style="color:#666;margin-bottom:8px">${lvrEsc(document.getElementById('sep-info').textContent.split(' · toca')[0])} · ${fecha}</div>${body||'Sin prendas'}<script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 }
+function envDecisionHtml(c){
+  if(!c||!c.envio_decision) return '';
+  const f=c.envio_decision_en?new Date(c.envio_decision_en).toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true}):'';
+  return c.envio_decision==='enviar'
+    ? `<div style="font-size:11px;color:var(--green);margin-top:2px">🚀 Pidió su envío desde el link · ${f}</div>`
+    : `<div style="font-size:11px;color:var(--text3);margin-top:2px">🛍️ Eligió seguir acumulando · ${f}</div>`;
+}
 function empPago(g){
   const vend=g.items.reduce((a,i)=>a+(i.precio_unitario||0),0), pag=g.items.reduce((a,i)=>a+(i.monto_pagado||0),0);
   if(vend>0 && pag>=vend) return {cls:'badge-ok',txt:'✓ Pagado'};
@@ -3617,7 +3634,7 @@ function empRender(){
     const mostrar = empTab==='por' ? pendientes : enBolsa;
     const ut = empUrgTipo(c);
     const urg = c.envio_urgente_en ? '<span class="badge" style="background:#FFE8CC;color:#B3541E">🚀 Urgente'+(ut==='moto'?' · Motorizado':ut==='shalom'?' · Shalom':'')+'</span>' : '';
-    const env = g.pedido.tipo_envio ? `<span class="badge badge-gray">${lvrEsc(g.pedido.tipo_envio)}</span>` : '';
+    const env = (g.pedido.tipo_envio ? `<span class="badge badge-gray">${lvrEsc(g.pedido.tipo_envio)}</span>` : '') + (!c.envio_urgente_en && c.envio_decision==='acumular' ? `<span class="badge badge-gray" title="Lo eligió en su link">🛍️ Acumulando · ${new Date(c.envio_decision_en).toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit'})}</span>` : '');
     const filas = mostrar.map(it=>{
       const nom=lvrEsc(it.prendas?.nombre||'Prenda');
       const talla=lvrEsc(it.talla||'—'), color=lvrEsc(it.color||'—');
@@ -5349,10 +5366,10 @@ let urgentesCopyData = {};
 function urgRenderSinAsignar(lista){
   const box=document.getElementById('urgentes-lista');
   if(!lista.length){ box.innerHTML=`<div class="card" style="text-align:center;padding:32px"><div style="font-size:28px;margin-bottom:6px">✅</div><div style="font-size:13px;color:var(--text2)">No hay solicitudes sin asignar</div></div>`; return; }
-  box.innerHTML=`<div class="text-hint" style="font-size:12px;margin:0 0 10px 2px">Pidieron envío pero aún no tienen prendas registradas. No cuentan en Motorizado/Shalom ni entran al Excel. Al registrar su venta pasan solas a su lista. Si en 48 h no se registra nada, la solicitud se cancela.</div>`+
+  box.innerHTML=`<div class="text-hint" style="font-size:12px;margin:0 0 10px 2px">Pidieron envío pero aún no tienen prendas registradas. No cuentan en Motorizado/Shalom ni entran al Excel. Al registrar su venta pasan solas a su lista. No se borran solas: cancélalas a mano si ya no aplican. En rojo las que llevan más de 24 h esperando.</div>`+
   lista.map(({cl})=>{
-    const t=new Date(cl.envio_urgente_en).getTime(), hrs=Math.max(0,Math.ceil((t+48*3600000-Date.now())/3600000));
-    const pronto=hrs<=24, sh=(cl.tipo_envio_preferido||'').startsWith('shalom');
+    const t=new Date(cl.envio_urgente_en).getTime(), hrs=Math.max(0,Math.floor((Date.now()-t)/3600000));
+    const pronto=hrs>=24, sh=(cl.tipo_envio_preferido||'').startsWith('shalom');
     const tel=(cl.telefono||'').replace(/\D/g,'');
     return `<div class="card mb-8" data-tel="${lvrEsc((cl.telefono||'')+' '+lvrNorm(cl.nombre||''))}" data-dni="${lvrEsc(cl.dni||'')}" style="border-left:4px solid ${pronto?'var(--red)':'var(--amber,#E8A23A)'}">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -5360,7 +5377,7 @@ function urgRenderSinAsignar(lista){
           <div style="font-size:12px;color:var(--text2);margin-top:2px">📱 ${lvrEsc(cl.telefono||'—')} · ${sh?'📦 Shalom'+(cl.shalom_agencia?' — '+lvrEsc(cl.shalom_agencia):''):'🛵 Motorizado'} · ${lvrEsc(cl.distrito||'')}</div>
           ${cl.envio_nota?`<div style="font-size:12px;margin-top:4px;background:#FFF8E6;border-radius:6px;padding:4px 8px">📝 <strong>${lvrEsc(cl.envio_nota)}</strong></div>`:''}
         </div>
-        <span class="badge ${pronto?'badge-danger':'badge-warn'}" style="height:fit-content">${pronto?'⚠️ vence pronto · ':''}vence en ${hrs} h</span>
+        <span class="badge ${pronto?'badge-danger':'badge-warn'}" style="height:fit-content">${pronto?'⚠️ ':''}esperando hace ${hrs<24?hrs+' h':Math.floor(hrs/24)+' d '+(hrs%24)+' h'}</span>
       </div>
       <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
         <button class="btn btn-sm btn-primary" onclick="urgIrLive()">➕ Registrar su venta</button>
@@ -5403,14 +5420,8 @@ async function loadUrgentes(){
       return {cl, ped: peds && peds.length ? peds[0] : null};
     }));
     // ── Solicitudes SIN pedido registrado: van a "Sin asignar"; a las 48 h se cancelan solas ──
-    const H48=48*3600000;
-    let sinAsig=[];
-    for(const r of rows.filter(r=>!r.ped)){
-      const t=new Date(r.cl.envio_urgente_en).getTime();
-      if(Date.now()-t>=H48){
-        try{ await dbPatch(`clientes?id=eq.${r.cl.id}`,{envio_urgente_en:null,envio_nota:null}); await registrarHistorialCliente(r.cl.id,'solicitud_vencida',r.cl); }catch(e){}
-      } else sinAsig.push(r);
-    }
+    // Ya no vencen: se quedan hasta que se registre su pedido o se cancelen a mano
+    let sinAsig=rows.filter(r=>!r.ped);
     rows = rows.filter(r=>r.ped);
     // La nota que dejó sin pedido pasa al pedido cuando ya se registró la venta
     for(const r of rows){
@@ -6525,7 +6536,7 @@ async function bulkMarcarEntregados(){
 async function openPedidoModal(id){
   currentPedidoIdx=id;
   try {
-    const rows = await dbGet(`pedidos?id=eq.${id}&select=*,clientes(nombre,telefono)`);
+    const rows = await dbGet(`pedidos?id=eq.${id}&select=*,clientes(nombre,telefono,envio_decision,envio_decision_en,envio_urgente_en)`);
     const p = rows[0];
     const items = await dbGet(`carrito_items?carrito_id=eq.${p.carrito_id}&estado_bolsa=neq.eliminado&select=*,prendas(nombre)`);
     document.getElementById('mp-title').textContent=p.numero;
@@ -6546,7 +6557,7 @@ async function openPedidoModal(id){
 
     document.getElementById('mp-content').innerHTML=`
       <div class="grid-2 mb-12">
-        <div><div class="text-xs text-hint">Clienta</div><div class="font-500">${p.clientes?.nombre||'—'}</div></div>
+        <div><div class="text-xs text-hint">Clienta</div><div class="font-500">${p.clientes?.nombre||'—'}</div>${envDecisionHtml(p.clientes)}</div>
         <div><div class="text-xs text-hint">Fecha</div><div>${p.creado_en?.slice(0,10)||'—'}</div></div>
         <div><div class="text-xs text-hint">Estado</div><div><span class="badge ${ESTADOS_BADGE[p.estado]}">${ESTADOS_LABEL[p.estado]}</span></div></div>
         <div><div class="text-xs text-hint">Envío</div><div>${p.distrito||'Sin dirección'} · S/${p.costo_envio||0}${esMotorizado?(p.envio_pagado?' <span style="color:var(--green)">✓ pagado</span>':' <span style="color:var(--text3)">(se cobra al entregar)</span>'):''}</div></div>
@@ -8872,13 +8883,14 @@ async function rgSolicitarUrgente(prefijo){
     const notaEl = document.getElementById(prefijo+'-nota');
     const nota = notaEl ? notaEl.value.trim() : '';
     // Sin pedido registrado aún: la solicitud queda "sin asignar" y la nota se guarda en la ficha
-    await dbPatch(`clientes?id=eq.${rgClienteActual.id}`, rgPedidoActivoId ? {envio_urgente_en: new Date().toISOString()} : {envio_urgente_en: new Date().toISOString(), envio_nota: nota||null});
+    const ahora=new Date().toISOString();
+    await dbPatch(`clientes?id=eq.${rgClienteActual.id}`, rgPedidoActivoId ? {envio_urgente_en: ahora, envio_decision:'enviar', envio_decision_en:ahora} : {envio_urgente_en: ahora, envio_nota: nota||null, envio_decision:'enviar', envio_decision_en:ahora});
     if(rgPedidoActivoId && nota){
       await dbPatch(`pedidos?id=eq.${rgPedidoActivoId}`, {notas: nota});
     }
     await registrarHistorialCliente(rgClienteActual.id, 'solicitud_urgente', rgClienteActual);
     const wrapId = document.getElementById('rg-existente-wrap').style.display==='block' ? 'rg-ex-urgente-wrap' : 'rg-confirm-urgente-wrap';
-    document.getElementById(wrapId).innerHTML = `<div style="background:#EAF3DE;color:#27500A;border-radius:10px;padding:12px;text-align:center;font-size:13px;font-weight:600">✓ ¡Listo! Ya avisamos a nuestro equipo</div>`;
+    document.getElementById(wrapId).innerHTML = `<div style="background:#EAF3DE;color:#27500A;border-radius:10px;padding:12px;text-align:center;font-size:13px;font-weight:600">✅ ¡Listo! Tu envío quedó solicitado.<div style="font-weight:400;font-size:12px;margin-top:4px">Lo preparamos para el próximo reparto.</div></div>`;
     rgAbrirWhatsApp('urgente');
   } catch(e){
     toast('Error: '+e.message);
@@ -8901,8 +8913,8 @@ function rgAbrirWhatsApp(tipo){
 }
 
 function rgConfirmarAcumular(prefijo){
-  if(rgClienteActual) registrarHistorialCliente(rgClienteActual.id, 'acumular', rgClienteActual);
-  document.getElementById(prefijo+'-urgente-wrap').innerHTML = `<div style="background:#F1EFE8;color:#5F5E5A;border-radius:10px;padding:12px;text-align:center;font-size:13px;font-weight:600">🛍️ Perfecto, seguimos acumulando tus prendas</div>`;
+  if(rgClienteActual){ registrarHistorialCliente(rgClienteActual.id, 'acumular', rgClienteActual); dbPatch(`clientes?id=eq.${rgClienteActual.id}`,{envio_decision:'acumular', envio_decision_en:new Date().toISOString()}).catch(()=>{}); }
+  document.getElementById(prefijo+'-urgente-wrap').innerHTML = `<div style="background:#F1EFE8;color:#5F5E5A;border-radius:10px;padding:12px;text-align:center;font-size:13px;font-weight:600">🛍️ Tu pedido sigue acumulando.<div style="font-weight:400;font-size:12px;margin-top:4px;line-height:1.5">No se envía hasta que lo pidas. Cuando quieras que te lo enviemos, entra a este mismo link y toca <strong>🚀 Solicitar envío</strong>.</div></div>`;
   rgAbrirWhatsApp('acumular');
 }
 
@@ -8925,6 +8937,10 @@ function rgMostrarFormNuevo(tel){
   document.getElementById('rg-campos-motor').style.display='none';
   document.getElementById('rg-campos-shalom').style.display='none';
   document.getElementById('rg-error').style.display='none';
+  const dw=document.getElementById('rg-decision-wrap'), gs=document.getElementById('rg-guardar-simple');
+  if(dw) dw.style.display = rgModoBrasil?'none':'block';
+  if(gs) gs.style.display = rgModoBrasil?'block':'none';
+  const fn=document.getElementById('rg-form-nota'); if(fn) fn.value='';
 }
 
 function rgSelCourier(tipo){
@@ -8937,7 +8953,7 @@ function rgSelCourier(tipo){
 
 function rgGetAgenciaShalom(){ return agGetAgencia('rg'); }
 
-async function rgGuardar(){
+async function rgGuardar(decision){
   const nombre = document.getElementById('rg-nombre').value.trim();
   const tel = rgModoBrasil ? rgBrNormTel(document.getElementById('rg-tel').value) : document.getElementById('rg-tel').value.replace(/\D/g,'');
   const dni = document.getElementById('rg-dni').value.trim();
@@ -9006,7 +9022,13 @@ async function rgGuardar(){
       if(notaInput) notaInput.value='';
     } catch(e){}
   }
-  if(rgModoBrasil) rgBrPostGuardar();
+  if(rgModoBrasil){ rgBrPostGuardar(); return; }
+  // Decidió en el mismo formulario: un solo click
+  if(decision && rgClienteActual?.id){
+    urgenteWrap.style.display='block';
+    const n=document.getElementById('rg-confirm-nota'); if(n) n.value=(document.getElementById('rg-form-nota')?.value||'').trim();
+    if(decision==='enviar') await rgSolicitarUrgente('rg-confirm'); else rgConfirmarAcumular('rg-confirm');
+  }
 }
 
 function rgEditar(){
