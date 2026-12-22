@@ -1660,6 +1660,7 @@ td.empty-state{padding:20px;text-align:center}
 
       <div id="pg-empaquetado" class="page">
         <div class="metrics-grid">
+          <div class="metric"><div class="metric-val" id="emp-m-cli">0</div><div class="metric-lbl">Clientas por empaquetar</div><div class="metric-delta text-hint" id="emp-m-cli-c"></div></div>
           <div class="metric"><div class="metric-val" id="emp-m-pend">0</div><div class="metric-lbl">Prendas por empaquetar</div><div class="metric-delta text-hint" id="emp-m-pend-c"></div></div>
           <div class="metric"><div class="metric-val" id="emp-m-bolsa">0</div><div class="metric-lbl">Prendas ya en bolsa</div><div class="metric-delta text-hint" id="emp-m-bolsa-c"></div></div>
         </div>
@@ -1670,7 +1671,7 @@ td.empty-state{padding:20px;text-align:center}
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <div class="tabs" id="emp-urg" style="margin:0;border:none">
-              <div class="tab active" data-u="" onclick="empSetUrg('')">Todos</div>
+              <div class="tab active" data-u="" onclick="empSetUrg('')">Todos <span id="emp-urg-todos"></span></div>
               <div class="tab" data-u="moto" onclick="empSetUrg('moto')">🚀 Urgente motorizado <span id="emp-urg-moto"></span></div>
               <div class="tab" data-u="shalom" onclick="empSetUrg('shalom')">🚀 Urgente Shalom <span id="emp-urg-shalom"></span></div>
             </div>
@@ -3599,10 +3600,13 @@ function empRender(){
   let nPend=0,cPend=0,nBolsa=0,cBolsa=0;
   empData.forEach(g=>{ const a=g.items.filter(pend).length, b=g.items.length-a; nPend+=a; nBolsa+=b; if(a) cPend++; if(b) cBolsa++; });
   const set=(id,v)=>{const e=document.getElementById(id); if(e) e.textContent=v;};
+  const cPagadas=empData.filter(g=>g.items.some(pend) && empPago(g).cls==='badge-ok').length;
+  set('emp-m-cli',cPend); set('emp-m-cli-c',cPagadas+' con pago completo');
   set('emp-m-pend',nPend); set('emp-m-pend-c',cPend+' clientas'); set('emp-m-bolsa',nBolsa); set('emp-m-bolsa-c',cBolsa+' bolsas');
   const bd=document.getElementById('badge-empaquetado'); if(bd){ bd.textContent=nPend; bd.style.display=nPend?'inline-block':'none'; }
   const tieneTab = g=>g.items.some(empTab==='por'?pend:(it=>!pend(it)));
   const cnt={moto:0,shalom:0}; empData.forEach(g=>{ const u=empUrgTipo(g.cliente); if(cnt[u]!==undefined && tieneTab(g)) cnt[u]++; });
+  set('emp-urg-todos','('+empData.filter(tieneTab).length+')');
   set('emp-urg-moto','('+cnt.moto+')'); set('emp-urg-shalom','('+cnt.shalom+')');
   const qWords=q?q.split(/\s+/).filter(Boolean):[];
   const enTab = it=>empTab==='por'?pend(it):!pend(it);
