@@ -1006,7 +1006,7 @@ td.empty-state{padding:20px;text-align:center}
     </div>
     <div class="sb-item" id="sb-passwords" onclick="pwAbrir()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      Contraseñas
+      Usuarios
     </div>
     <div class="sb-item" id="sb-config" onclick="nav('config',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -2098,25 +2098,28 @@ td.empty-state{padding:20px;text-align:center}
   </div>
 </div>
 <div class="modal-overlay" id="modal-pw">
-  <div class="modal" style="max-width:420px">
-    <div class="modal-title">🔑 Contraseñas</div>
-    <div class="text-hint" style="font-size:12px;margin-bottom:10px">La contraseña se guarda cifrada en la base: nadie puede leerla después. Al cambiarla, la anterior deja de funcionar.</div>
-    <div id="pw-estado" style="font-size:12px;margin-bottom:10px"></div>
-    <div class="form-group"><label class="form-label">Usuario</label>
-      <select id="pw-user" class="form-input">
-        <option value="ximena">Ximena (ximena)</option>
-        <option value="micaela">Micaela (micaela)</option>
-        <option value="operador">Operador (operador)</option>
-        <option value="admin">Yo — Renato (admin)</option>
-      </select></div>
-    <div class="form-group"><label class="form-label">Contraseña nueva (mínimo 6)</label><input id="pw-new1" type="password" class="form-input" autocomplete="new-password"></div>
-    <div class="form-group"><label class="form-label">Repite la contraseña nueva</label><input id="pw-new2" type="password" class="form-input" autocomplete="new-password"></div>
-    <div class="form-group"><label class="form-label">Tu contraseña de admin actual</label><input id="pw-admin" type="password" class="form-input" autocomplete="current-password"></div>
-    <div id="pw-err" style="color:var(--red);font-size:12px;display:none;margin-bottom:8px"></div>
-    <div class="modal-footer">
-      <button class="btn btn-sm" onclick="closeModal('modal-pw')">Cancelar</button>
-      <button class="btn btn-primary btn-sm" id="pw-btn" onclick="pwGuardar()">Guardar contraseña</button>
+  <div class="modal" style="max-width:460px">
+    <div class="modal-title">👥 Usuarios</div>
+    <div id="us-lista" style="margin-bottom:12px"></div>
+    <button class="btn btn-sm" style="margin-bottom:12px" onclick="usEditar(null)">➕ Nuevo usuario</button>
+    <div id="us-form" style="display:none;border-top:1px solid var(--border);padding-top:12px">
+      <div class="card-title" id="us-form-title" style="margin-bottom:8px">Nuevo usuario</div>
+      <div class="form-group"><label class="form-label">Nombre</label><input id="us-nombre" class="form-input" placeholder="ej. Lucía"></div>
+      <div class="form-group"><label class="form-label">Usuario para entrar</label><input id="us-user" class="form-input" placeholder="ej. lucia" autocapitalize="none" autocomplete="off"></div>
+      <div class="form-group" id="us-rol-wrap"><label class="form-label">Rol</label>
+        <select id="us-rol" class="form-input"><option value="trabajador">Trabajadora</option><option value="operador">Operador</option></select></div>
+      <div id="us-perm-wrap" style="margin-bottom:10px;font-size:13px">
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" id="us-brasil" style="width:18px;height:18px;margin:0"> Puede ver el módulo Brasil</label>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" id="us-confirmar" style="width:18px;height:18px;margin:0"> Puede validar Compras por confirmar</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="us-activo" style="width:18px;height:18px;margin:0" checked> Activo (puede entrar)</label>
+      </div>
+      <div class="form-group"><label class="form-label" id="us-pass-lbl">Contraseña (mínimo 6)</label><input id="us-new1" type="password" class="form-input" autocomplete="new-password"></div>
+      <div class="form-group"><label class="form-label">Repite la contraseña</label><input id="us-new2" type="password" class="form-input" autocomplete="new-password"></div>
+      <div class="form-group"><label class="form-label">Tu contraseña de admin actual</label><input id="us-admin" type="password" class="form-input" autocomplete="current-password"></div>
+      <div id="us-err" style="color:var(--red);font-size:12px;display:none;margin-bottom:8px"></div>
+      <button class="btn btn-primary btn-sm" id="us-btn" onclick="usGuardar()">Guardar</button>
     </div>
+    <div class="modal-footer"><button class="btn btn-sm" onclick="closeModal('modal-pw')">Cerrar</button></div>
   </div>
 </div>
 <div class="modal-overlay" id="modal-cpc-editar">
@@ -2548,7 +2551,8 @@ const PAGO_MEDIO_DIA = 25;
 function esTrabajador(){ return !!(currentUser && currentUser.rol==='trabajador'); }
 // Usuarios (además del admin) que pueden validar la bandeja "Compras por confirmar"
 const PUEDEN_CONFIRMAR_COMPRAS=['micaela','ximena'];
-function puedeConfirmarCompras(){ return !!(currentUser && (currentUser.rol==='admin' || PUEDEN_CONFIRMAR_COMPRAS.includes(currentUser.key))); }
+function puedeConfirmarCompras(){ if(!currentUser) return false; if(currentUser.rol==='admin') return true; return typeof currentUser.puede_confirmar_compras==='boolean' ? currentUser.puede_confirmar_compras : PUEDEN_CONFIRMAR_COMPRAS.includes(currentUser.key); }
+function puedeVerBrasil(){ if(!currentUser) return false; if(currentUser.rol==='admin') return true; return typeof currentUser.puede_brasil==='boolean' ? currentUser.puede_brasil : ['micaela','ximena'].includes(currentUser.key); }
 function ocultarMontosCortes(){ return esTrabajador(); }
 
 let currentUser = null;
@@ -2612,7 +2616,14 @@ function loginElegir(u){
   document.getElementById('inp-user').value=u; loginMarcar();
   const p=document.getElementById('inp-pass'); p.value=''; p.focus();
 }
-(function(){ const ini=()=>{ const i=document.getElementById('inp-user'); if(!i) return; try{ const u=localStorage.getItem('jassmin_ultimo_usuario'); if(u && !i.value) i.value=u; }catch(e){} loginMarcar(); };
+async function loginCargarBotones(){
+  try{ const l=await supaFetch('rpc/listar_usuarios','POST','{}');
+    if(Array.isArray(l) && l.length){ const box=document.getElementById('login-quick'); if(!box) return;
+      box.innerHTML=l.filter(u=>u.activo).map(u=>`<button type="button" class="btn btn-sm login-q" data-u="${lvrEsc(u.username)}" onclick="loginElegir('${lvrEsc(u.username)}')">${lvrEsc(u.nombre||u.username)}</button>`).join('');
+      loginMarcar(); }
+  }catch(e){}
+}
+(function(){ const ini=()=>{ const i=document.getElementById('inp-user'); if(!i) return; try{ const u=localStorage.getItem('jassmin_ultimo_usuario'); if(u && !i.value) i.value=u; }catch(e){} loginMarcar(); loginCargarBotones(); };
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',ini); else ini(); })();
 async function doLogin(){
   const u = document.getElementById('inp-user').value.trim().toLowerCase();
@@ -2626,7 +2637,7 @@ async function doLogin(){
   const localUser = USERS[u];
   if(res && res.estado==='ok'){
     const base = localUser || {};
-    currentUser = { ...base, nombre:res.nombre||base.nombre||u, key:u, rol:String(res.rol||base.rol||'trabajador').toLowerCase() };
+    currentUser = { ...base, nombre:res.nombre||base.nombre||u, key:u, rol:String(res.rol||base.rol||'trabajador').toLowerCase(), initials:(res.nombre||u)[0].toUpperCase(), puede_brasil:res.puede_brasil, puede_confirmar_compras:res.puede_confirmar_compras };
     delete currentUser.pass;
   } else if(res && res.estado==='mal'){
     errEl.textContent='Usuario o contraseña incorrectos'; errEl.style.display='block'; return;
@@ -2637,6 +2648,7 @@ async function doLogin(){
       errEl.textContent='Usuario o contraseña incorrectos'; errEl.style.display='block'; return;
     }
     currentUser = { ...localUser, key:u, rol:localUser.rol.toLowerCase() };
+    if(typeof res.puede_brasil==='boolean'){ currentUser.puede_brasil=res.puede_brasil; currentUser.puede_confirmar_compras=res.puede_confirmar_compras; }
     delete currentUser.pass;
   }
 
@@ -2653,7 +2665,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-passwords').style.display='none';
   if(!puedeConfirmarCompras()) document.getElementById('sb-porconfirmar').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-regularizar').style.display='none';
-  if(currentUser.rol!=='admin' && !['micaela','ximena'].includes(currentUser.key)) document.getElementById('sb-item-brasil').style.display='none';
+  if(!puedeVerBrasil()) document.getElementById('sb-item-brasil').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-admin-section').style.display='none';
   if(currentUser.rol==='trabajador') document.getElementById('sb-item-dashboard').style.display='none';
   { const _b=document.getElementById('db-tab-btn-ventas'); if(_b) _b.style.display = currentUser.rol==='admin' ? '' : 'none'; }
@@ -3637,32 +3649,53 @@ function envDecisionHtml(c){
     : `<div style="font-size:11px;color:var(--text3);margin-top:2px">🛍️ Eligió seguir acumulando · ${f}</div>`;
 }
 
-// ───────── Contraseñas (solo admin, cifradas en la base) ─────────
-const PW_NOMBRES={admin:'Renato',operador:'Operador',ximena:'Ximena',micaela:'Micaela'};
+// ───────── Usuarios (solo admin; contraseñas cifradas en la base) ─────────
+let usLista=[], usEditando=null;
+const ROL_TXT={admin:'Admin',trabajador:'Trabajadora',operador:'Operador'};
 async function pwAbrir(){
   if(!currentUser||currentUser.rol!=='admin') return;
-  ['pw-new1','pw-new2','pw-admin'].forEach(i=>document.getElementById(i).value='');
-  document.getElementById('pw-err').style.display='none';
   document.getElementById('modal-pw').classList.add('open');
-  const box=document.getElementById('pw-estado'); box.textContent='Revisando…';
-  try{ const e=await supaFetch('rpc/estado_passwords','POST','{}')||{};
-    box.innerHTML=Object.keys(PW_NOMBRES).map(k=>`${e[k]?'✅':'⚠️'} ${PW_NOMBRES[k]}: ${e[k]?'cifrada en la base':'aún usa la contraseña antigua'}`).join('<br>');
-  }catch(err){ box.textContent=''; }
+  document.getElementById('us-form').style.display='none';
+  const box=document.getElementById('us-lista'); box.textContent='Cargando…';
+  try{ usLista=await supaFetch('rpc/listar_usuarios','POST','{}')||[]; }catch(e){ box.textContent='Error: '+e.message; return; }
+  box.innerHTML=usLista.map(u=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);${u.activo?'':'opacity:.5'}">
+    <div style="font-size:13px"><strong>${lvrEsc(u.nombre||u.username)}</strong> <span class="text-hint">· ${lvrEsc(u.username)} · ${ROL_TXT[u.rol]||u.rol}${u.activo?'':' · desactivado'}</span><br>
+      <span style="font-size:11.5px">${u.cifrada?'✅ contraseña cifrada':'⚠️ usa la contraseña antigua'}${u.rol!=='admin'?(u.puede_brasil?' · Brasil':'')+(u.puede_confirmar_compras?' · Compras por confirmar':''):''}</span></div>
+    <button class="btn btn-xs" onclick="usEditar('${lvrEsc(u.username)}')">Editar</button></div>`).join('');
 }
-async function pwGuardar(){
-  const u=document.getElementById('pw-user').value, n1=document.getElementById('pw-new1').value, n2=document.getElementById('pw-new2').value, ad=document.getElementById('pw-admin').value;
-  const err=document.getElementById('pw-err'); const fail=m=>{err.textContent=m;err.style.display='block';};
-  err.style.display='none';
-  if(n1.length<6) return fail('La contraseña nueva debe tener al menos 6 caracteres.');
-  if(n1!==n2) return fail('Las dos contraseñas nuevas no coinciden.');
+function usEditar(username){
+  usEditando = username ? usLista.find(u=>u.username===username) : null;
+  const u=usEditando, esAdmin=u&&u.username==='admin';
+  document.getElementById('us-form').style.display='block';
+  document.getElementById('us-form-title').textContent = u ? 'Editar · '+(u.nombre||u.username) : 'Nuevo usuario';
+  document.getElementById('us-nombre').value=u?.nombre||''; document.getElementById('us-nombre').disabled=esAdmin;
+  const iu=document.getElementById('us-user'); iu.value=u?.username||''; iu.disabled=!!u;
+  document.getElementById('us-rol').value=u?.rol==='operador'?'operador':'trabajador';
+  document.getElementById('us-rol-wrap').style.display=esAdmin?'none':'block';
+  document.getElementById('us-perm-wrap').style.display=esAdmin?'none':'block';
+  document.getElementById('us-brasil').checked=!!u?.puede_brasil;
+  document.getElementById('us-confirmar').checked=!!u?.puede_confirmar_compras;
+  document.getElementById('us-activo').checked=u?u.activo:true;
+  document.getElementById('us-pass-lbl').textContent = u ? 'Contraseña nueva (déjala vacía para no cambiarla)' : 'Contraseña (mínimo 6)';
+  ['us-new1','us-new2','us-admin'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('us-err').style.display='none';
+  (u?document.getElementById('us-new1'):document.getElementById('us-nombre')).focus();
+}
+async function usGuardar(){
+  const g=id=>document.getElementById(id);
+  const err=g('us-err'); const fail=m=>{err.textContent=m;err.style.display='block';}; err.style.display='none';
+  const user=g('us-user').value.trim().toLowerCase(), n1=g('us-new1').value, n2=g('us-new2').value, ad=g('us-admin').value;
+  if(!usEditando && !g('us-nombre').value.trim()) return fail('Escribe el nombre.');
+  if(!/^[a-z0-9_.]{3,20}$/.test(user)) return fail('El usuario debe tener 3 a 20 letras o números, sin espacios ni tildes.');
+  if(!usEditando && usLista.some(u=>u.username===user)) return fail('Ese usuario ya existe.');
+  if((!usEditando || n1) && n1.length<6) return fail('La contraseña debe tener al menos 6 caracteres.');
+  if(n1!==n2) return fail('Las dos contraseñas no coinciden.');
   if(!ad) return fail('Escribe tu contraseña de admin actual.');
-  const btn=document.getElementById('pw-btn'); btn.disabled=true;
+  const btn=g('us-btn'); btn.disabled=true;
   try{
-    const r=await supaFetch('rpc/cambiar_password','POST',JSON.stringify({p_admin_pass:ad,p_target:u,p_nueva:n1,p_nombre:PW_NOMBRES[u]||null,p_rol:null}));
+    const r=await supaFetch('rpc/guardar_usuario','POST',JSON.stringify({p_admin_pass:ad,p_username:user,p_nombre:g('us-nombre').value.trim()||null,p_rol:g('us-rol').value,p_nueva:n1||null,p_brasil:g('us-brasil').checked,p_confirmar:g('us-confirmar').checked,p_activo:g('us-activo').checked}));
     if(!r||!r.ok) return fail(r?.error||'No se pudo guardar.');
-    ['pw-new1','pw-new2','pw-admin'].forEach(i=>document.getElementById(i).value='');
-    toast('🔑 Contraseña de '+(PW_NOMBRES[u]||u)+' guardada');
-    pwAbrir();
+    toast('👥 Usuario '+user+' guardado'); await pwAbrir(); loginCargarBotones();
   }catch(e){ fail('Error: '+e.message); }
   finally{ btn.disabled=false; }
 }
