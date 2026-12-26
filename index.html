@@ -404,9 +404,15 @@ td.empty-state{padding:20px;text-align:center}
       <div class="login-brand-sub">Sistema de gestión</div>
     </div>
     <div id="login-error" class="login-error">Usuario o contraseña incorrectos</div>
+    <div id="login-quick" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+      <button type="button" class="btn btn-sm login-q" data-u="admin" onclick="loginElegir('admin')">Renato</button>
+      <button type="button" class="btn btn-sm login-q" data-u="ximena" onclick="loginElegir('ximena')">Ximena</button>
+      <button type="button" class="btn btn-sm login-q" data-u="micaela" onclick="loginElegir('micaela')">Micaela</button>
+      <button type="button" class="btn btn-sm login-q" data-u="operador" onclick="loginElegir('operador')">Operador</button>
+    </div>
     <div class="form-row">
       <label class="form-label">Usuario</label>
-      <input type="text" id="inp-user" placeholder="admin / operador" autocomplete="off">
+      <input type="text" id="inp-user" placeholder="admin / operador" autocomplete="username" autocapitalize="none" oninput="loginMarcar()">
     </div>
     <div class="form-row">
       <label class="form-label">Contraseña</label>
@@ -2598,6 +2604,16 @@ function montoRequeridoPedido(ped){
 }
 
 // ═══════════════════════════ AUTH ═══════════════════════════
+function loginMarcar(){
+  const v=(document.getElementById('inp-user')?.value||'').trim().toLowerCase();
+  document.querySelectorAll('.login-q').forEach(b=>{ const on=b.dataset.u===v; b.style.background=on?'var(--primary)':''; b.style.color=on?'#fff':''; b.style.borderColor=on?'var(--primary)':''; });
+}
+function loginElegir(u){
+  document.getElementById('inp-user').value=u; loginMarcar();
+  const p=document.getElementById('inp-pass'); p.value=''; p.focus();
+}
+(function(){ const ini=()=>{ const i=document.getElementById('inp-user'); if(!i) return; try{ const u=localStorage.getItem('jassmin_ultimo_usuario'); if(u && !i.value) i.value=u; }catch(e){} loginMarcar(); };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',ini); else ini(); })();
 async function doLogin(){
   const u = document.getElementById('inp-user').value.trim().toLowerCase();
   const p = document.getElementById('inp-pass').value;
@@ -2624,6 +2640,7 @@ async function doLogin(){
     delete currentUser.pass;
   }
 
+  try{ localStorage.setItem('jassmin_ultimo_usuario', u); }catch(e){}
   // Entrar inmediatamente
   document.getElementById('login-page').style.display='none';
   document.getElementById('app-page').style.display='flex';
@@ -2650,7 +2667,8 @@ function doLogout(){
   currentUser = null;
   document.getElementById('app-page').style.display='none';
   document.getElementById('login-page').style.display='flex';
-  document.getElementById('inp-user').value='';
+  document.getElementById('inp-user').value=(()=>{ try{ return localStorage.getItem('jassmin_ultimo_usuario')||''; }catch(e){ return ''; } })();
+  setTimeout(loginMarcar,0);
   document.getElementById('inp-pass').value='';
   document.getElementById('login-error').style.display='none';
 }
