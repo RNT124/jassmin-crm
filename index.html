@@ -998,6 +998,10 @@ td.empty-state{padding:20px;text-align:center}
       Stock
       <span id="badge-stock-bajo" style="margin-left:auto;background:var(--red);color:#fff;font-size:10px;padding:1px 7px;border-radius:20px;display:none">0</span>
     </div>
+    <div class="sb-item" id="sb-passwords" onclick="pwAbrir()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      Contraseñas
+    </div>
     <div class="sb-item" id="sb-config" onclick="nav('config',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       Configuración
@@ -2087,6 +2091,28 @@ td.empty-state{padding:20px;text-align:center}
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="modal-pw">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-title">🔑 Contraseñas</div>
+    <div class="text-hint" style="font-size:12px;margin-bottom:10px">La contraseña se guarda cifrada en la base: nadie puede leerla después. Al cambiarla, la anterior deja de funcionar.</div>
+    <div id="pw-estado" style="font-size:12px;margin-bottom:10px"></div>
+    <div class="form-group"><label class="form-label">Usuario</label>
+      <select id="pw-user" class="form-input">
+        <option value="ximena">Ximena (ximena)</option>
+        <option value="micaela">Micaela (micaela)</option>
+        <option value="operador">Operador (operador)</option>
+        <option value="admin">Yo — Renato (admin)</option>
+      </select></div>
+    <div class="form-group"><label class="form-label">Contraseña nueva (mínimo 6)</label><input id="pw-new1" type="password" class="form-input" autocomplete="new-password"></div>
+    <div class="form-group"><label class="form-label">Repite la contraseña nueva</label><input id="pw-new2" type="password" class="form-input" autocomplete="new-password"></div>
+    <div class="form-group"><label class="form-label">Tu contraseña de admin actual</label><input id="pw-admin" type="password" class="form-input" autocomplete="current-password"></div>
+    <div id="pw-err" style="color:var(--red);font-size:12px;display:none;margin-bottom:8px"></div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('modal-pw')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="pw-btn" onclick="pwGuardar()">Guardar contraseña</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-cpc-editar">
   <div class="modal" style="max-width:620px">
     <div class="modal-title">Editar compra</div>
@@ -2578,12 +2604,25 @@ async function doLogin(){
   const errEl = document.getElementById('login-error');
   errEl.style.display='none';
 
-  // Verificar credenciales locales primero (instantáneo)
+  // 1) Contraseña guardada (cifrada) en la base. 2) Si ese usuario aún no tiene una, se usa la de respaldo local.
+  let res=null;
+  try { res = await supaFetch('rpc/login_usuario','POST',JSON.stringify({p_user:u,p_pass:p})); } catch(e){ res=null; }
   const localUser = USERS[u];
-  if(!localUser || localUser.pass !== p){
+  if(res && res.estado==='ok'){
+    const base = localUser || {};
+    currentUser = { ...base, nombre:res.nombre||base.nombre||u, key:u, rol:String(res.rol||base.rol||'trabajador').toLowerCase() };
+    delete currentUser.pass;
+  } else if(res && res.estado==='mal'){
     errEl.textContent='Usuario o contraseña incorrectos'; errEl.style.display='block'; return;
+  } else if(!res){
+    errEl.textContent='Sin conexión con la base. Revisa tu internet e intenta de nuevo.'; errEl.style.display='block'; return;
+  } else {
+    if(!localUser || !localUser.pass || localUser.pass !== p){
+      errEl.textContent='Usuario o contraseña incorrectos'; errEl.style.display='block'; return;
+    }
+    currentUser = { ...localUser, key:u, rol:localUser.rol.toLowerCase() };
+    delete currentUser.pass;
   }
-  currentUser = { ...localUser, key:u, rol:localUser.rol.toLowerCase() };
 
   // Entrar inmediatamente
   document.getElementById('login-page').style.display='none';
@@ -2594,6 +2633,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-catalogo').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-stock').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-config').style.display='none';
+  if(currentUser.rol!=='admin') document.getElementById('sb-passwords').style.display='none';
   if(!puedeConfirmarCompras()) document.getElementById('sb-porconfirmar').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-regularizar').style.display='none';
   if(currentUser.rol!=='admin' && !['micaela','ximena'].includes(currentUser.key)) document.getElementById('sb-item-brasil').style.display='none';
@@ -2605,14 +2645,6 @@ async function doLogin(){
   if(currentUser.rol==='operador') document.getElementById('sb-item-inventario').style.display='none';
   initApp();
   if(currentUser.rol==='trabajador') nav('asistencia', document.getElementById('sb-item-asistencia'));
-
-  // Verificar con Supabase en background (para obtener datos actualizados del usuario)
-  try {
-    const rows = await dbGet(`usuarios?username=eq.${u}&activo=eq.true&select=*`);
-    if(rows && rows.length && rows[0].password_hash===p){
-      currentUser = {...rows[0], key:u};
-    }
-  } catch(e){ /* usa credenciales locales */ }
 }
 function doLogout(){
   currentUser = null;
@@ -3585,6 +3617,36 @@ function envDecisionHtml(c){
   return c.envio_decision==='enviar'
     ? `<div style="font-size:11px;color:var(--green);margin-top:2px">🚀 Pidió su envío desde el link · ${f}</div>`
     : `<div style="font-size:11px;color:var(--text3);margin-top:2px">🛍️ Eligió seguir acumulando · ${f}</div>`;
+}
+
+// ───────── Contraseñas (solo admin, cifradas en la base) ─────────
+const PW_NOMBRES={admin:'Renato',operador:'Operador',ximena:'Ximena',micaela:'Micaela'};
+async function pwAbrir(){
+  if(!currentUser||currentUser.rol!=='admin') return;
+  ['pw-new1','pw-new2','pw-admin'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('pw-err').style.display='none';
+  document.getElementById('modal-pw').classList.add('open');
+  const box=document.getElementById('pw-estado'); box.textContent='Revisando…';
+  try{ const e=await supaFetch('rpc/estado_passwords','POST','{}')||{};
+    box.innerHTML=Object.keys(PW_NOMBRES).map(k=>`${e[k]?'✅':'⚠️'} ${PW_NOMBRES[k]}: ${e[k]?'cifrada en la base':'aún usa la contraseña antigua'}`).join('<br>');
+  }catch(err){ box.textContent=''; }
+}
+async function pwGuardar(){
+  const u=document.getElementById('pw-user').value, n1=document.getElementById('pw-new1').value, n2=document.getElementById('pw-new2').value, ad=document.getElementById('pw-admin').value;
+  const err=document.getElementById('pw-err'); const fail=m=>{err.textContent=m;err.style.display='block';};
+  err.style.display='none';
+  if(n1.length<6) return fail('La contraseña nueva debe tener al menos 6 caracteres.');
+  if(n1!==n2) return fail('Las dos contraseñas nuevas no coinciden.');
+  if(!ad) return fail('Escribe tu contraseña de admin actual.');
+  const btn=document.getElementById('pw-btn'); btn.disabled=true;
+  try{
+    const r=await supaFetch('rpc/cambiar_password','POST',JSON.stringify({p_admin_pass:ad,p_target:u,p_nueva:n1,p_nombre:PW_NOMBRES[u]||null,p_rol:null}));
+    if(!r||!r.ok) return fail(r?.error||'No se pudo guardar.');
+    ['pw-new1','pw-new2','pw-admin'].forEach(i=>document.getElementById(i).value='');
+    toast('🔑 Contraseña de '+(PW_NOMBRES[u]||u)+' guardada');
+    pwAbrir();
+  }catch(e){ fail('Error: '+e.message); }
+  finally{ btn.disabled=false; }
 }
 function empPago(g){
   const vend=g.items.reduce((a,i)=>a+(i.precio_unitario||0),0), pag=g.items.reduce((a,i)=>a+(i.monto_pagado||0),0);
