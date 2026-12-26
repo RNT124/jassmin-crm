@@ -2515,7 +2515,7 @@ const PAGO_DIA_COMPLETO = 40;
 const PAGO_MEDIO_DIA = 25;
 function esTrabajador(){ return !!(currentUser && currentUser.rol==='trabajador'); }
 // Usuarios (además del admin) que pueden validar la bandeja "Compras por confirmar"
-const PUEDEN_CONFIRMAR_COMPRAS=['micaela'];
+const PUEDEN_CONFIRMAR_COMPRAS=['micaela','ximena'];
 function puedeConfirmarCompras(){ return !!(currentUser && (currentUser.rol==='admin' || PUEDEN_CONFIRMAR_COMPRAS.includes(currentUser.key))); }
 function ocultarMontosCortes(){ return esTrabajador(); }
 
@@ -2596,7 +2596,7 @@ async function doLogin(){
   if(currentUser.rol!=='admin') document.getElementById('sb-config').style.display='none';
   if(!puedeConfirmarCompras()) document.getElementById('sb-porconfirmar').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-regularizar').style.display='none';
-  if(currentUser.rol!=='admin' && currentUser.key!=='micaela') document.getElementById('sb-item-brasil').style.display='none';
+  if(currentUser.rol!=='admin' && !['micaela','ximena'].includes(currentUser.key)) document.getElementById('sb-item-brasil').style.display='none';
   if(currentUser.rol!=='admin') document.getElementById('sb-admin-section').style.display='none';
   if(currentUser.rol==='trabajador') document.getElementById('sb-item-dashboard').style.display='none';
   { const _b=document.getElementById('db-tab-btn-ventas'); if(_b) _b.style.display = currentUser.rol==='admin' ? '' : 'none'; }
@@ -9451,13 +9451,13 @@ async function crearCorte(){
     // Mostrar resultados del corte
     document.getElementById('cortes-metrics').innerHTML=`
       <div class="metric"><div class="metric-val">${items.length}</div><div class="metric-lbl">Prendas en corte</div></div>
-      <div class="metric"><div class="metric-val">S/ ${total}</div><div class="metric-lbl">Total a cuadrar</div></div>
+      ${ocultarMontosCortes()?'':`<div class="metric"><div class="metric-val">S/ ${total}</div><div class="metric-lbl">Total a cuadrar</div></div>`}
       <div class="metric" style="background:var(--amber-light)"><div class="metric-val" style="color:var(--amber-dark)">${nombre}</div><div class="metric-lbl">${new Date(inicio).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})} → ${new Date(fin).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'})}</div></div>`;
     if(!items.length){ toast('Sin registros en ese rango horario'); return; }
     // Re-render tabla con ese filtro
     document.getElementById('cortes-lista').innerHTML=`
       <div style="background:var(--amber-light);border-radius:var(--radius-sm);padding:8px 12px;margin-bottom:10px;font-size:12px;color:var(--amber-dark)">
-        <strong>Corte:</strong> ${nombre} · ${items.length} prendas · S/${total} total
+        <strong>Corte:</strong> ${nombre} · ${items.length} prendas${ocultarMontosCortes()?'':' · S/'+total+' total'}
       </div>
       <div class="tbl-wrap">
         <table class="tbl">
