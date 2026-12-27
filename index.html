@@ -743,7 +743,7 @@ body:has(.modal-overlay.open){overflow:hidden}
       <div class="f5-logo">JASSMIN</div>
       <div class="f5-subtitle">Registra tus datos</div>
     </div>
-    <div id="rg-politica" style="background:#FDECEC;border:1.5px solid #E24B4A;border-radius:12px;padding:12px 14px;margin:0 0 12px;text-align:left;color:#7A1F1F;font-size:13px;line-height:1.5">
+    <div id="rg-politica" style="display:none;background:#FDECEC;border:1.5px solid #E24B4A;border-radius:12px;padding:12px 14px;margin:0 0 12px;text-align:left;color:#7A1F1F;font-size:13px;line-height:1.5">
       <div style="font-weight:800;font-size:14px;margin-bottom:4px">⚠️ Importante: no realizamos cambios ni devoluciones de prendas.</div>
       Antes de comprar, revisa bien tu talla y tus medidas. Enviamos exactamente la talla y el color que solicitas.
     </div>
@@ -2629,6 +2629,11 @@ function montoRequeridoPedido(ped){
 }
 
 // ═══════════════════════════ AUTH ═══════════════════════════
+// Aviso "sin cambios ni devoluciones": aparece recién después del paso del número (en cualquier pantalla siguiente)
+(function(){ const ini=()=>{ const bw=document.getElementById('rg-buscar-wrap'), pol=document.getElementById('rg-politica'); if(!bw||!pol) return;
+  const sync=()=>{ pol.style.display = (bw.style.display==='none') ? 'block' : 'none'; };
+  new MutationObserver(sync).observe(bw,{attributes:true,attributeFilter:['style']}); sync(); };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',ini); else ini(); })();
 function loginMarcar(){
   const v=(document.getElementById('inp-user')?.value||'').trim().toLowerCase();
   document.querySelectorAll('.login-q').forEach(b=>{ const on=b.dataset.u===v; b.style.background=on?'var(--primary)':''; b.style.color=on?'#fff':''; b.style.borderColor=on?'var(--primary)':''; });
