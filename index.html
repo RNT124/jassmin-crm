@@ -3676,6 +3676,8 @@ function sepAbrir(modo){
       v.quien.push((g.cliente.nombre||'Sin nombre')+(g.pedido.numero?' · '+g.pedido.numero:''));
     });
   });
+  { const porU={}; Object.values(map).forEach(m=>Object.values(m.vars).forEach(v=>v.tels.forEach(t=>{ if(t.length>=5){ const u=t.slice(-4); (porU[u]=porU[u]||new Set()).add(t); } })));
+    sepUlt4Rep=new Set(Object.keys(porU).filter(u=>porU[u].size>1)); }
   sepGrupos=Object.values(map).sort((a,b)=>b.total-a.total||a.nom.localeCompare(b.nom));
   sepGrupos.forEach(m=>{ m.lista=Object.values(m.vars).sort((a,b)=>a.color.localeCompare(b.color)||sepOrdTalla(a.talla,b.talla)); });
   const tot=sepGrupos.reduce((s,m)=>s+m.total,0);
@@ -3695,7 +3697,9 @@ function sepAbrir(modo){
     : `<div class="text-hint" style="text-align:center;padding:24px">${modo==='sep'?'🎉 No hay prendas pendientes por separar':'✅ No hay preventas pendientes'}</div>`;
   document.getElementById('modal-sep').classList.add('open');
 }
-function sepTels(v){ const t=v.tels||[]; return t.slice(0,4).join(' · ')+(t.length>4?' +'+(t.length-4):''); }
+let sepUlt4Rep=new Set();
+function sepCorto(t){ if(!t||t==='s/n'||t.length<5) return t; const u=t.slice(-4); return sepUlt4Rep.has(u)?t:'…'+u; }
+function sepTels(v){ const t=(v.tels||[]).map(sepCorto); return t.slice(0,4).join(' · ')+(t.length>4?' +'+(t.length-4):''); }
 function sepImprimir(){
   const titulo = sepModo==='sep'?'Lista para separar':'Preventas por comprar';
   const fecha = new Date().toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true});
