@@ -4025,8 +4025,9 @@ async function autoDespacharPredespachados(){
   if(autoDespachoCorriendo) return; autoDespachoCorriendo=true;
   try{
     const lim=new Date(Date.now()-24*3600*1000).toISOString();
-    const r=await dbGet(`pedidos?estado=eq.pre_despachado&predespacho_en=lt.${encodeURIComponent(lim)}&select=id`);
-    let n=0; for(const p of (r||[])){ try{ if(await despacharPredespachado(p.id,true)) n++; }catch(e){} }
+    const r=await dbGet(`pedidos?estado=eq.pre_despachado&predespacho_en=lt.${encodeURIComponent(lim)}&select=id,clientes(tipo_envio_preferido)`);
+    // Shalom NO pasa solo: espera a que se confirme su boleta en Boletas Shalom
+    let n=0; for(const p of (r||[]).filter(x=>!String(x.clientes?.tipo_envio_preferido||'').toLowerCase().startsWith('shalom'))){ try{ if(await despacharPredespachado(p.id,true)) n++; }catch(e){} }
     if(n) toast('🚚 '+n+' pedido'+(n!==1?'s':'')+' pre-despachado'+(n!==1?'s':'')+' pasaron a En camino (24 h)');
   }catch(e){ console.warn('autoDespacho',e.message); }
   autoDespachoCorriendo=false;
@@ -5814,7 +5815,12 @@ async function loadUrgentes(){
       } else if(ped.estado==='pre_despachado'){
         const pd=ped.predespacho_en?new Date(ped.predespacho_en):null;
         const hrs=pd?Math.max(0,Math.ceil((pd.getTime()+24*3600000-Date.now())/3600000)):0;
-        estadoLbl = '🟣 Pre-despachado'+(pd?` · Excel ${pd.toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})} · pasa a En camino en ${hrs} h`:'');
+        const esSh=(cl.tipo_envio_preferido||'').toLowerCase().startsWith('shalom');
+        const dias=pd?Math.floor((Date.now()-pd.getTime())/86400000):0;
+        const fExcel=pd?` · Excel ${pd.toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true})}`:'';
+        estadoLbl = esSh
+          ? '🟣 Pre-despachado'+fExcel+(dias>=3?` · <span style="color:var(--red);font-weight:700">⚠️ ${dias} días sin boleta</span>`:' · esperando boleta Shalom')
+          : '🟣 Pre-despachado'+(pd?fExcel+` · pasa a En camino en ${hrs} h`:'');
         accion = `<button class="btn btn-sm" onclick="urgVolverEmpaquetado('${ped.id}')">⏪ Volver a empaquetado</button><button class="btn btn-sm btn-success" onclick="urgDespacharYa('${ped.id}')">🚚 Despachar ya</button>`;
       } else if(ped.estado==='empaquetado'){
         estadoLbl = '📦 Empaquetado';
