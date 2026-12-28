@@ -1722,6 +1722,7 @@ body:has(.modal-overlay.open){overflow:hidden}
               <div class="tab active" data-a="todos" onclick="empSetAsig('todos')">Todos</div>
               <div class="tab" data-a="libres" onclick="empSetAsig('libres')">🟢 Libres <span id="emp-asig-libres"></span></div>
               <div class="tab" data-a="mios" onclick="empSetAsig('mios')">✋ Mis pedidos <span id="emp-asig-mios"></span></div>
+              <span id="emp-asig-users" style="display:contents"></span>
             </div>
             <input id="emp-search" type="text" placeholder="🔍 Buscar por celular, nombre, DNI o prenda (ej. zara negro)..." oninput="empRender()" style="min-width:220px;padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
             <button class="btn btn-sm" onclick="sepAbrir('sep')" title="Todas las prendas pendientes agrupadas por modelo, para sacarlas de los anaqueles">🧺 Lista para separar</button>
@@ -1731,6 +1732,7 @@ body:has(.modal-overlay.open){overflow:hidden}
             <button class="btn btn-sm" onclick="loadEmpaquetado()">↻ Actualizar</button>
           </div>
         </div>
+        <div id="emp-asig-resumen" class="card" style="display:none;padding:10px 14px;margin-bottom:10px;font-size:13px"></div>
         <div id="emp-lista" class="emp-grid"></div>
       </div>
 
@@ -3662,7 +3664,7 @@ function sepAbrir(modo){
   const map={}; let nCli=new Set();
   (empData||[]).forEach(g=>{
     if(modo==='sep' && empUrg && empUrgTipo(g.cliente)!==empUrg) return;
-    if(modo==='sep' && empAsig!=='todos'){ const d=empDueno(g.pedido); if(empAsig==='libres' && d) return; if(empAsig==='mios' && d!==empYo()) return; }
+    if(modo==='sep' && empAsig!=='todos'){ const d=empDueno(g.pedido); if(empAsig==='libres' && d) return; if(empAsig==='mios' && d!==empYo()) return; if(empAsig.startsWith('u:') && d!==empAsig.slice(2)) return; }
     g.items.forEach(it=>{
       if(it.estado_bolsa==='en_bolsa') return;
       if(modo==='sep' ? it.preventa : !it.preventa) return;
@@ -3682,7 +3684,7 @@ function sepAbrir(modo){
   sepGrupos.forEach(m=>{ m.lista=Object.values(m.vars).sort((a,b)=>a.color.localeCompare(b.color)||sepOrdTalla(a.talla,b.talla)); });
   const tot=sepGrupos.reduce((s,m)=>s+m.total,0);
   document.getElementById('sep-info').textContent = tot
-    ? `${tot} prenda${tot>1?'s':''} · ${sepGrupos.length} modelo${sepGrupos.length>1?'s':''} · ${nCli.size} pedido${nCli.size>1?'s':''}`+(modo==='sep'?(empUrg?' · solo urgentes '+(empUrg==='moto'?'motorizado':'Shalom'):'')+(empAsig==='mios'?' · solo mis pedidos':empAsig==='libres'?' · solo libres':'')+' · no incluye preventas':' · vendidas sin stock, aún no llegan')+' · toca una línea para ver de quién es'
+    ? `${tot} prenda${tot>1?'s':''} · ${sepGrupos.length} modelo${sepGrupos.length>1?'s':''} · ${nCli.size} pedido${nCli.size>1?'s':''}`+(modo==='sep'?(empUrg?' · solo urgentes '+(empUrg==='moto'?'motorizado':'Shalom'):'')+(empAsig==='mios'?' · solo mis pedidos':empAsig==='libres'?' · solo libres':empAsig.startsWith('u:')?' · solo de '+empNombreDe(empAsig.slice(2)):'')+' · no incluye preventas':' · vendidas sin stock, aún no llegan')+' · toca una línea para ver de quién es'
     : '';
   const varTxt=v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n; };
   document.getElementById('sep-lista').innerHTML = sepGrupos.length ? sepGrupos.map((m,i)=>`
@@ -3836,6 +3838,50 @@ async function empProdCargar(){
       <div style="font-size:12px;color:var(--text3)">${x.prendas} prendas</div></div>`).join('');
   }catch(e){ box.innerHTML='<span class="text-hint" style="font-size:12px">No se pudo cargar</span>'; }
 }
+
+function empSelPasar(onch, excluir){
+  const us=(empUsuarios||[]).filter(u=>u.activo && u.username!==excluir);
+  return `<select class="emp-pasar" style="font-size:11.5px;padding:2px 4px;margin-left:4px;max-width:140px" onchange="if(this.value){${onch}}">`+
+    `<option value="">↪ Pasar a…</option>`+us.map(u=>`<option value="${lvrEsc(u.username)}">${lvrEsc(u.nombre||u.username)}</option>`).join('')+`</select>`;
+}
+function empPintarPersonas(pend){
+  const box=document.getElementById('emp-asig-users'), res=document.getElementById('emp-asig-resumen');
+  const admin=currentUser&&currentUser.rol==='admin';
+  if(!box||!res) return;
+  if(!admin){ box.innerHTML=''; res.style.display='none'; return; }
+  const porU={};
+  empData.forEach(g=>{ if(!g.items.some(pend)) return; const d=empDueno(g.pedido); if(!d) return; (porU[d]=porU[d]||[]).push(g); });
+  const claves=Object.keys(porU).sort((a,b)=>porU[b].length-porU[a].length);
+  if(empAsig.startsWith('u:') && !porU[empAsig.slice(2)]) claves.push(empAsig.slice(2));
+  box.innerHTML=claves.map(k=>`<div class="tab${empAsig==='u:'+k?' active':''}" data-a="u:${lvrEsc(k)}" onclick="empSetAsig('u:${lvrEsc(k)}')">👤 ${lvrEsc(empNombreDe(k))} (${(porU[k]||[]).length})</div>`).join('');
+  if(empAsig.startsWith('u:') && empTab==='por'){
+    const k=empAsig.slice(2), gs=porU[k]||[];
+    const prendas=gs.reduce((n,g)=>n+g.items.filter(i=>pend(i)&&!i.preventa).length,0);
+    const urg=gs.filter(g=>g.cliente.envio_urgente_en).length;
+    const ids=gs.map(g=>"'"+g.pedido.id+"'").join(',');
+    res.style.display='block';
+    res.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><strong>👤 ${lvrEsc(empNombreDe(k))}:</strong> ${gs.length} pedido${gs.length!==1?'s':''} · ${prendas} prenda${prendas!==1?'s':''} por meter${urg?' · 🚀 '+urg+' urgente'+(urg!==1?'s':''):''}</div>
+      ${gs.length?`<div style="display:flex;gap:6px;align-items:center">${empSelPasar('empPasar(['+ids+'],this.value)',k).replace('↪ Pasar a…','↪ Pasar todos a…')}<button class="btn btn-xs" onclick="empLiberarTodos([${ids}])">Liberar todos</button></div>`:''}
+    </div>`;
+  } else res.style.display='none';
+}
+async function empPasar(ids, user){
+  if(!user||!ids.length) return;
+  if(!confirm(`¿Pasar ${ids.length} pedido${ids.length!==1?'s':''} a ${empNombreDe(user)}?`)){ empRender(); return; }
+  const t=new Date(Date.now()+4*3600*1000).toISOString();
+  try{ await dbPatch(`pedidos?id=in.(${ids.join(',')})`,{empaque_por:user,empaque_tomado_en:t});
+    empData.forEach(g=>{ if(ids.includes(g.pedido.id)) Object.assign(g.pedido,{empaque_por:user,empaque_tomado_en:t}); });
+    empRender(); toast('↪ '+ids.length+' pedido'+(ids.length!==1?'s':'')+' ahora son de '+empNombreDe(user));
+  }catch(e){ toast('Error: '+e.message); }
+}
+async function empLiberarTodos(ids){
+  if(!ids.length||!confirm(`¿Liberar ${ids.length} pedido${ids.length!==1?'s':''}? Quedarán libres para cualquiera.`)) return;
+  try{ await dbPatch(`pedidos?id=in.(${ids.join(',')})`,{empaque_por:null,empaque_tomado_en:null});
+    empData.forEach(g=>{ if(ids.includes(g.pedido.id)) Object.assign(g.pedido,{empaque_por:null,empaque_tomado_en:null}); });
+    empRender(); toast('Pedidos liberados');
+  }catch(e){ toast('Error: '+e.message); }
+}
 async function repAbrir(){
   if(!currentUser||currentUser.rol!=='admin') return;
   await empCargarUsuarios();
@@ -3899,9 +3945,10 @@ function empRender(){
   const yo=empYo(); let nLib=0,nMios=0;
   empData.forEach(g=>{ if(!g.items.some(pend)) return; const d=empDueno(g.pedido); if(!d) nLib++; else if(d===yo) nMios++; });
   set('emp-asig-libres','('+nLib+')'); set('emp-asig-mios','('+nMios+')');
+  empPintarPersonas(pend);
   let lista = empData.filter(g=>{
     if(empUrg && empUrgTipo(g.cliente)!==empUrg) return false;
-    if(empTab==='por' && empAsig!=='todos'){ const d=empDueno(g.pedido); if(empAsig==='libres' && d) return false; if(empAsig==='mios' && d!==yo) return false; }
+    if(empTab==='por' && empAsig!=='todos'){ const d=empDueno(g.pedido); if(empAsig==='libres' && d) return false; if(empAsig==='mios' && d!==yo) return false; if(empAsig.startsWith('u:') && d!==empAsig.slice(2)) return false; }
     if(q){ const h=lvrNorm((g.cliente.nombre||'')+' '+(g.cliente.telefono||'')+' '+(g.cliente.dni||'')); if(!h.includes(q) && !g.items.some(it=>enTab(it)&&itemHit(it))) return false; }
     return g.items.some(empTab==='por'?pend:(it=>!pend(it)));
   });
@@ -3962,7 +4009,7 @@ function empRender(){
     if(empTab==='por' && pendientes.some(i=>!i.preventa)){
       if(!dueno) toma=`<div class="emp-toma"><button class="btn btn-sm" style="background:#EAF3DE;color:#27500A;border-color:#cfe3c8;font-weight:600" onclick="empTomar('${g.pedido.id}')">✋ Lo armo yo</button></div>`;
       else if(dueno===empYo()) toma=`<div class="emp-toma" style="background:#EAF3DE;color:#27500A">✋ Tú lo estás armando <a href="#" style="font-size:11.5px;margin-left:6px" onclick="empSoltar('${g.pedido.id}');return false">Soltar</a></div>`;
-      else toma=`<div class="emp-toma" style="background:#F1EFE8;color:#5F5E5A">🔒 Lo está armando <strong>${lvrEsc(empNombreDe(dueno))}</strong>${currentUser&&currentUser.rol==='admin'?` <a href="#" style="font-size:11.5px;margin-left:6px" onclick="empSoltar('${g.pedido.id}');return false">Liberar</a>`:''}</div>`;
+      else toma=`<div class="emp-toma" style="background:#F1EFE8;color:#5F5E5A">🔒 Lo está armando <strong>${lvrEsc(empNombreDe(dueno))}</strong>${currentUser&&currentUser.rol==='admin'?` <a href="#" style="font-size:11.5px;margin-left:6px" onclick="empSoltar('${g.pedido.id}');return false">Liberar</a> ${empSelPasar("empPasar(['"+g.pedido.id+"'],this.value)",dueno)}`:''}</div>`;
     }
     return `<div class="card emp-card ${cls}"${bloq?' style="opacity:.75"':''}>${toma}<div class="emp-head"><div><div style="font-weight:600;font-size:15px">${lvrEsc(c.nombre||'Sin nombre')}</div><div class="text-hint" style="font-size:12px">${lvrEsc(c.telefono||'')}${c.distrito?' · '+lvrEsc(c.distrito):''}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${urg}${env}<span class="badge ${pg.cls}">${pg.txt}</span></div></div><div class="emp-prog"><span><strong>${enBolsa.length} de ${tot}</strong> en bolsa</span><div class="emp-bar"><i style="width:${pct}%"></i></div></div><div class="emp-row emp-th"><div>Prenda</div><div>Talla</div><div>Color</div><div style="text-align:right">Precio</div><div></div></div>${filas}${pie?`<div class="emp-foot">${pie}</div>`:''}</div>`;
   }).join('');
