@@ -3662,6 +3662,7 @@ function sepAbrir(modo){
   const map={}; let nCli=new Set();
   (empData||[]).forEach(g=>{
     if(modo==='sep' && empUrg && empUrgTipo(g.cliente)!==empUrg) return;
+    if(modo==='sep' && empAsig!=='todos'){ const d=empDueno(g.pedido); if(empAsig==='libres' && d) return; if(empAsig==='mios' && d!==empYo()) return; }
     g.items.forEach(it=>{
       if(it.estado_bolsa==='en_bolsa') return;
       if(modo==='sep' ? it.preventa : !it.preventa) return;
@@ -3669,7 +3670,8 @@ function sepAbrir(modo){
       const m=map[k]=map[k]||{nom,total:0,vars:{}};
       const color=(it.color||'').trim(), talla=(it.talla||'').trim();
       const vk=lvrNorm(color)+'|'+talla;
-      const v=m.vars[vk]=m.vars[vk]||{color,talla,n:0,quien:[]};
+      const v=m.vars[vk]=m.vars[vk]||{color,talla,n:0,quien:[],tels:[]};
+      v.tels.push(String(g.cliente.telefono||'').replace(/\D/g,'')||'s/n');
       v.n++; m.total++; nCli.add(g.pedido.id);
       v.quien.push((g.cliente.nombre||'Sin nombre')+(g.pedido.numero?' · '+g.pedido.numero:''));
     });
@@ -3678,7 +3680,7 @@ function sepAbrir(modo){
   sepGrupos.forEach(m=>{ m.lista=Object.values(m.vars).sort((a,b)=>a.color.localeCompare(b.color)||sepOrdTalla(a.talla,b.talla)); });
   const tot=sepGrupos.reduce((s,m)=>s+m.total,0);
   document.getElementById('sep-info').textContent = tot
-    ? `${tot} prenda${tot>1?'s':''} · ${sepGrupos.length} modelo${sepGrupos.length>1?'s':''} · ${nCli.size} pedido${nCli.size>1?'s':''}`+(modo==='sep'?(empUrg?' · solo urgentes '+(empUrg==='moto'?'motorizado':'Shalom'):'')+' · no incluye preventas':' · vendidas sin stock, aún no llegan')+' · toca una línea para ver de quién es'
+    ? `${tot} prenda${tot>1?'s':''} · ${sepGrupos.length} modelo${sepGrupos.length>1?'s':''} · ${nCli.size} pedido${nCli.size>1?'s':''}`+(modo==='sep'?(empUrg?' · solo urgentes '+(empUrg==='moto'?'motorizado':'Shalom'):'')+(empAsig==='mios'?' · solo mis pedidos':empAsig==='libres'?' · solo libres':'')+' · no incluye preventas':' · vendidas sin stock, aún no llegan')+' · toca una línea para ver de quién es'
     : '';
   const varTxt=v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n; };
   document.getElementById('sep-lista').innerHTML = sepGrupos.length ? sepGrupos.map((m,i)=>`
@@ -3687,16 +3689,17 @@ function sepAbrir(modo){
       ${m.lista.map((v,j)=>{ const key=sepModo+'|'+lvrNorm(m.nom)+'|'+lvrNorm(v.color)+'|'+v.talla; const ok=!!sepHechos[key];
         return `<div style="margin-top:4px"><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;${ok?'text-decoration:line-through;color:var(--text3)':''}">
           <input type="checkbox" ${ok?'checked':''} style="width:18px;height:18px;margin:0;flex-shrink:0" onchange="sepHechos['${key.replace(/'/g,"\\'")}']=this.checked;sepAbrir(sepModo)">
-          <span onclick="event.preventDefault();const d=document.getElementById('sep-q-${i}-${j}');d.style.display=d.style.display==='none'?'block':'none'">${varTxt(v)} <span class="text-hint" style="font-size:11px">▾</span></span></label>
+          <span onclick="event.preventDefault();const d=document.getElementById('sep-q-${i}-${j}');d.style.display=d.style.display==='none'?'block':'none'">${varTxt(v)} <span class="text-hint" style="font-size:11px">▾</span></span><span style="margin-left:auto;font-size:11.5px;color:var(--text2);font-variant-numeric:tabular-nums;text-align:right">${sepTels(v)}</span></label>
           <div id="sep-q-${i}-${j}" style="display:none;font-size:11.5px;color:var(--text2);margin:2px 0 0 26px">${v.quien.map(lvrEsc).join('<br>')}</div></div>`; }).join('')}
     </div>`).join('')
     : `<div class="text-hint" style="text-align:center;padding:24px">${modo==='sep'?'🎉 No hay prendas pendientes por separar':'✅ No hay preventas pendientes'}</div>`;
   document.getElementById('modal-sep').classList.add('open');
 }
+function sepTels(v){ const t=v.tels||[]; return t.slice(0,4).join(' · ')+(t.length>4?' +'+(t.length-4):''); }
 function sepImprimir(){
   const titulo = sepModo==='sep'?'Lista para separar':'Preventas por comprar';
   const fecha = new Date().toLocaleString('es-PE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true});
-  const body = sepGrupos.map(m=>`<div class="m"><div class="h"><span>${lvrEsc(m.nom.toUpperCase())}</span><span>${m.total}</span></div><div class="v">${m.lista.map(v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return '☐ '+lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n; }).join(' &nbsp; ')}</div></div>`).join('');
+  const body = sepGrupos.map(m=>`<div class="m"><div class="h"><span>${lvrEsc(m.nom.toUpperCase())}</span><span>${m.total}</span></div><div class="v">${m.lista.map(v=>{ const t=v.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(v.talla)?v.talla:''; return '<div>☐ <b>'+lvrEsc([v.color,t].filter(Boolean).join(' ')||'—')+' × '+v.n+'</b> <span style="color:#555;font-size:12px">'+lvrEsc((v.tels||[]).join(' · '))+'</span></div>'; }).join('')}</div></div>`).join('');
   const w=window.open('','_blank'); if(!w){ toast('Permite las ventanas emergentes para imprimir'); return; }
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titulo}</title><style>body{font-family:Arial,sans-serif;margin:16px;font-size:13px}h1{font-size:16px;margin:0 0 4px}.m{border-bottom:1px dashed #999;padding:6px 0}.h{display:flex;justify-content:space-between;font-weight:700}.v{margin-top:3px;line-height:1.7}</style></head><body><h1>${titulo}</h1><div style="color:#666;margin-bottom:8px">${lvrEsc(document.getElementById('sep-info').textContent.split(' · toca')[0])} · ${fecha}</div>${body||'Sin prendas'}<script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
