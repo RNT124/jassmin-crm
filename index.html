@@ -301,6 +301,7 @@ td.empty-state{padding:20px;text-align:center}
 /* MODAL */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;align-items:center;justify-content:center}
 .modal-overlay.open{display:flex}
+#db-metrics .metric-val{font-size:22px;white-space:nowrap}
 .emp-toma{font-size:12.5px;padding:6px 10px;border-radius:8px;margin:-4px -4px 8px;display:flex;align-items:center;gap:6px}
 .cpce-card{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface)}
 .cpce-grid{display:grid;grid-template-columns:2fr 1fr 1fr 70px 90px;gap:6px;align-items:end}
@@ -4192,41 +4193,49 @@ async function loadDashboard(){
     const enRango = p => new Date(p.creado_en) >= rangoInicio;
     const enRangoAnt = p => { const d=new Date(p.creado_en); return d>=rangoAntInicio && d<rangoAntFin; };
 
-    // ── Métricas ──
-    const vendidoPeriodo = noCancel.filter(enRango).reduce((a,p)=>a+(p.subtotal||0),0);
-    const vendidoAnt = noCancel.filter(enRangoAnt).reduce((a,p)=>a+(p.subtotal||0),0);
-    const deltaPeriodo = vendidoAnt>0 ? Math.round((vendidoPeriodo-vendidoAnt)/vendidoAnt*100) : (vendidoPeriodo>0?100:0);
+    // ── Finanzas reales (calculadas en la base: ventas, costo, compras, gastos, inventario) ──
+    const rpcFin=(d,h)=>supaFetch('rpc/dashboard_finanzas','POST',JSON.stringify({p_desde:d.toISOString(),p_hasta:h.toISOString()}));
+    const [fin, finAnt] = await Promise.all([rpcFin(rangoInicio,new Date(Date.now()+60000)), rpcFin(rangoAntInicio,rangoAntFin)]);
+    const N=x=>Number(x)||0, S=x=>'S/ '+Math.round(N(x)).toLocaleString('es-PE');
+    const ventas=N(fin.ventas), costoV=N(fin.costo_vendido), compras=N(fin.compras), gastos=N(fin.gastos), cobrado=N(fin.cobrado);
+    const bruta=ventas-costoV, neta=bruta-gastos, margen=ventas>0?Math.round(bruta/ventas*100):0, margenNeto=ventas>0?Math.round(neta/ventas*100):0;
+    const aumInv=compras-costoV, caja=cobrado-compras-gastos;
+    const ventasAnt=N(finAnt.ventas);
+    const deltaPeriodo = ventasAnt>0 ? Math.round((ventas-ventasAnt)/ventasAnt*100) : (ventas>0?100:0);
     const deltaTxt = periodo==='dia'?'vs ayer':periodo==='semana'?'vs semana pasada':'vs mes pasado';
-
-    // ── Ganancia bruta del periodo (mismos pedidos que "Vendido") ──
-    const costoPorPrenda = {};
-    variantes.forEach(v=>{ costoPorPrenda[v.id] = v.costo||0; });
-    const carritoIdsPeriodo = noCancel.filter(enRango).map(p=>p.carrito_id).filter(Boolean);
-    let gananciaBruta = vendidoPeriodo, margenPct = 0;
-    if(carritoIdsPeriodo.length){
-      try {
-        const itemsPeriodo = await dbGet(`carrito_items?carrito_id=in.(${carritoIdsPeriodo.join(',')})&estado_bolsa=neq.eliminado&select=carrito_id,prenda_id`);
-        const costoTotal = itemsPeriodo.reduce((a,it)=>a+(costoPorPrenda[it.prenda_id]||0),0);
-        gananciaBruta = vendidoPeriodo - costoTotal;
-      } catch(e){ gananciaBruta = vendidoPeriodo; }
-    }
-    margenPct = vendidoPeriodo>0 ? Math.round(gananciaBruta/vendidoPeriodo*100) : 0;
-
+    const ticketProm = N(fin.prendas) ? Math.round(ventas/Math.max(1,(noCancel.filter(enRango).length||1))) : 0;
     const porCobrar = activos.reduce((a,p)=>a+Math.max((p.total||0)-(p.monto_pagado||0),0),0);
     const nuevosPeriodo = pedidos.filter(enRango).length;
-    const ticketProm = noCancel.length ? Math.round(noCancel.reduce((a,p)=>a+(p.total||0),0)/noCancel.length) : 0;
-    const clientesNuevasPeriodo = clientes.filter(c=>c.creado_en && new Date(c.creado_en) >= rangoInicio).length;
     const stockBajo = variantes.filter(v=>v.stock<=STOCK_BAJO_LIMITE).length;
-
-    document.getElementById('db-metrics').innerHTML=`
-      <div class="metric"><div class="metric-val">S/ ${vendidoPeriodo.toFixed(0)}</div><div class="metric-lbl">Vendido ${rangoLabel}</div><div class="metric-delta ${deltaPeriodo>=0?'delta-up':''}" style="${deltaPeriodo<0?'color:var(--red)':''}">${deltaPeriodo>=0?'↑':'↓'} ${Math.abs(deltaPeriodo)}% ${deltaTxt}</div></div>
-      <div class="metric"><div class="metric-val" style="color:var(--green)">S/ ${gananciaBruta.toFixed(0)}</div><div class="metric-lbl">Ganancia bruta ${rangoLabel}</div><div class="metric-delta text-hint">${margenPct}% de margen</div></div>
-      <div class="metric"><div class="metric-val">S/ ${porCobrar.toFixed(0)}</div><div class="metric-lbl">Por cobrar</div><div class="metric-delta text-hint">en pedidos activos</div></div>
-      <div class="metric"><div class="metric-val">${activos.length}</div><div class="metric-lbl">Pedidos activos</div><div class="metric-delta text-hint">${nuevosPeriodo} nuevo${nuevosPeriodo!==1?'s':''} ${rangoLabel}</div></div>
-      <div class="metric"><div class="metric-val">S/ ${ticketProm}</div><div class="metric-lbl">Ticket promedio</div></div>
-      <div class="metric"><div class="metric-val">${clientes.length}</div><div class="metric-lbl">Clientas totales</div><div class="metric-delta ${clientesNuevasPeriodo>0?'delta-up':'text-hint'}">${clientesNuevasPeriodo>0?'↑ ':''}${clientesNuevasPeriodo} nueva${clientesNuevasPeriodo!==1?'s':''} ${rangoLabel}</div></div>
-      <div class="metric" ${stockBajo>0?'style="cursor:pointer" onclick="nav(\'stock\',document.getElementById(\'sb-stock\'))"':''}><div class="metric-val" style="${stockBajo>0?'color:var(--red)':''}">${stockBajo}</div><div class="metric-lbl">Prendas con stock bajo</div></div>
-      <div class="metric" ${urgentes.length>0?'style="cursor:pointer" onclick="nav(\'urgentes\',document.getElementById(\'sb-urgentes\'))"':''}><div class="metric-val" style="${urgentes.length>0?'color:var(--pink)':''}">${urgentes.length}</div><div class="metric-lbl">🚀 Envío urgente</div><div class="metric-delta text-hint">${urgentes.length>0?'clientas esperando':'sin pendientes'}</div></div>`;
+    const card=(val,lbl,sub,color,extra)=>`<div class="metric"${extra||''}><div class="metric-val"${color?` style="color:${color}"`:''}>${val}</div><div class="metric-lbl">${lbl}</div>${sub?`<div class="metric-delta text-hint">${sub}</div>`:''}</div>`;
+    const sec=t=>`<div style="grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:6px 0 -2px">${t}</div>`;
+    // reparto de la ganancia bruta
+    const partes=[{l:'💵 En caja',v:Math.max(caja,0),c:'#1D9E75'},{l:'📦 En inventario nuevo',v:Math.max(aumInv,0),c:'#378ADD'},{l:'🧾 En gastos',v:gastos,c:'#E24B4A'}].filter(x=>x.v>0);
+    const totP=partes.reduce((a,x)=>a+x.v,0)||1;
+    const barra = partes.length ? `<div style="grid-column:1/-1" class="card" >
+        <div style="font-size:13px;font-weight:600;margin-bottom:6px">¿Dónde está tu plata ${rangoLabel}?</div>
+        <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--bg)">${partes.map(x=>`<div style="width:${x.v/totP*100}%;background:${x.c}"></div>`).join('')}</div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12.5px">${partes.map(x=>`<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${x.c};margin-right:4px"></span>${x.l}: <strong>${S(x.v)}</strong></span>`).join('')}</div>
+        <div class="text-hint" style="font-size:11.5px;margin-top:6px">Cobraste ${S(cobrado)} → pagaste ${S(compras)} en mercadería${gastos?' y '+S(gastos)+' en gastos':''}. Lo que compraste y aún no vendes (${S(Math.max(aumInv,0))}) sigue siendo tuyo, pero en ropa.</div>
+      </div>` : '';
+    document.getElementById('db-metrics').innerHTML=
+      sec('💰 Finanzas '+rangoLabel)+
+      card(S(ventas),'Ventas '+rangoLabel,`<span class="${deltaPeriodo>=0?'delta-up':''}" style="${deltaPeriodo<0?'color:var(--red)':''}">${deltaPeriodo>=0?'↑':'↓'} ${Math.abs(deltaPeriodo)}% ${deltaTxt}</span> · ${N(fin.prendas)} prendas`)+
+      card(S(costoV),'Costo de lo vendido','lo que te costó esa ropa')+
+      card(S(bruta),'Ganancia bruta',margen+'% de margen','var(--green)')+
+      card(S(gastos),'Gastos registrados',gastos?((fin.gastos_cat||[]).slice(0,2).map(g=>g.categoria+' '+S(g.monto)).join(' · ')):'⚠️ sin gastos registrados',gastos?'':'var(--text3)',` style="cursor:pointer" onclick="nav('compras',document.querySelector('.sb-item[onclick*=compras]'))" title="Registrar gastos en Compras y Gastos"`)+
+      card(S(neta),'Ganancia neta',gastos?margenNeto+'% de las ventas':'= bruta − gastos (registra tus gastos)',neta>=0?'var(--green)':'var(--red)')+
+      card(S(compras),'Compras de mercadería',N(fin.compras_u)+' unidades')+
+      card((aumInv>=0?'+':'−')+S(Math.abs(aumInv)).replace('S/ ','S/ '),'Inventario '+(aumInv>=0?'aumentó':'bajó'),'compras − costo de lo vendido',aumInv>=0?'#378ADD':'var(--amber-dark)')+
+      card(S(fin.inv_costo),'Inventario actual',N(fin.inv_u)+' u · vale '+S(fin.inv_venta)+' a precio de venta')+
+      barra+
+      sec('📋 Operación')+
+      card(S(porCobrar),'Por cobrar','en pedidos activos')+
+      card(activos.length,'Pedidos activos',nuevosPeriodo+' nuevo'+(nuevosPeriodo!==1?'s':'')+' '+rangoLabel)+
+      card(S(ticketProm),'Ticket promedio','por pedido '+rangoLabel)+
+      card(N(fin.clientas_total).toLocaleString('es-PE'),'Clientas totales',(N(fin.clientas_nuevas)>0?'↑ ':'')+N(fin.clientas_nuevas)+' nuevas '+rangoLabel)+
+      card(stockBajo,'Prendas con stock bajo','',stockBajo>0?'var(--red)':'',stockBajo>0?` style="cursor:pointer" onclick="nav('stock',document.getElementById('sb-stock'))"`:'')+
+      card(urgentes.length,'🚀 Envío urgente',urgentes.length>0?'clientas esperando':'sin pendientes',urgentes.length>0?'var(--pink)':'',urgentes.length>0?` style="cursor:pointer" onclick="nav('urgentes',document.getElementById('sb-urgentes'))"`:'');
 
     // ── Alertas reales (siempre snapshot actual, no dependen del período) ──
     const empaquetar = activos.filter(p=>p.estado==='pago_completo');
@@ -8470,6 +8479,9 @@ function renderTrackingPage(ped){
     pago_parcial:{bg:'#FAEEDA',c:'#633806',lbl:'Pago parcial recibido',sub:`Abono S/${ped.monto_pagado} · faltan S/${ped.total-ped.monto_pagado}`},
     pago_completo:{bg:'#E6F1FB',c:'#0C447C',lbl:'Pago confirmado',sub:'Tu pedido está en preparación'},
     empaquetado:{bg:'#E1F5EE',c:'#085041',lbl:'Pedido empaquetado',sub:'Listo para el próximo despacho'},
+    pre_despachado:{bg:'#E1F5EE',c:'#085041',lbl:'Pedido listo para salir',sub:'Ya está en la lista de despacho de hoy'},
+    acumulando:{bg:'#F1EFE8',c:'#2C2C2A',lbl:'Acumulando tus prendas',sub:'Cuando quieras que te lo enviemos, solicítalo desde tu link'},
+    listo_envio:{bg:'#FAEEDA',c:'#633806',lbl:'Pendiente de pago',sub:`Yape o Plin al 921 328 731 · Total S/${ped.total}`},
     en_camino:{bg:'#F1EFE8',c:'#2C2C2A',lbl:'Tu pedido va en camino',sub:`Código: ${ped.courier_codigo||'—'} · ${ped.distrito||''}`},
     entregado:{bg:'#EAF3DE',c:'#27500A',lbl:'¡Pedido entregado!',sub:'Gracias por tu compra en Jassmin 🌸'}
   };
@@ -8480,9 +8492,10 @@ function renderTrackingPage(ped){
   // Aviso aparte (no forma parte del saldo interno del sistema) — el motorizado cobra el envío en la puerta
   const notaEnvio = document.getElementById('trk-envio-nota');
   const esMotorizado = (ped.tipo_envio||'').startsWith('motorizado');
-  if(esMotorizado && !ped.envio_pagado && (ped.costo_envio||0)>0 && ped.estado!=='entregado' && ped.estado!=='cancelado'){
+  const costoMoto = (ped.costo_envio||0)>0 ? ped.costo_envio : 14;
+  if(esMotorizado && !ped.envio_pagado && ped.estado!=='entregado' && ped.estado!=='cancelado'){
     notaEnvio.style.display='block';
-    notaEnvio.innerHTML = `🏍️ <strong>Recuerda:</strong> al recibir tu pedido, paga <strong>S/${ped.costo_envio}</strong> al motorizado — el envío se cobra directo en la entrega.`;
+    notaEnvio.innerHTML = `🏍️ <strong>Recuerda:</strong> al recibir tu pedido, paga <strong>S/${costoMoto}</strong> al motorizado — el envío se cobra directo en la entrega.`;
   } else {
     notaEnvio.style.display='none';
   }
@@ -8512,8 +8525,8 @@ function renderTrackingPage(ped){
   const items = ped.carrito_items||[];
   document.getElementById('trk-items').innerHTML=
     items.map(it=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:0.5px solid var(--border);font-size:12.5px"><span>${it.prendas?.nombre||'Prenda'} <span style="color:var(--text3)">T-${it.talla}</span></span><span style="font-weight:500">S/${it.precio_unitario}</span></div>`).join('')+
-    `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);padding:6px 0;border-bottom:0.5px solid var(--border)"><span>Envío ${ped.tipo_envio==='shalom'?'Shalom':'Motorizado'}</span><span>${ped.costo_envio===0?'Gratis':'S/'+ped.costo_envio}</span></div>`+
-    `<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:600;font-size:14px"><span>Total</span><span>S/${ped.total}</span></div>`;
+    (esMotorizado ? `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text2);padding:6px 0;border-bottom:0.5px solid var(--border)"><span>Envío Motorizado</span><span style="text-align:right">S/${costoMoto} · ${ped.envio_pagado?'pagado':'se paga al motorizado al recibir'}</span></div>` : '')+
+    `<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:600;font-size:14px"><span>Total prendas</span><span>S/${ped.total}</span></div>`;
 }
 
 function feIrASeguimiento(){ renderTrackingPage(trackingPedidoData); }
@@ -9051,8 +9064,8 @@ function f5BuildResumen(){
     <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#9C9A92;margin-bottom:8px">Prendas</div>
     <div style="border:0.5px solid #E8E6E0;border-radius:8px;overflow:hidden">
       ${items.map(it=>`<div class="f5-resumen-item" style="padding:7px 12px"><span>${it.prendas?.nombre||'Prenda'} <span style="color:#9C9A92">T-${it.talla}</span></span><span style="font-weight:500">S/ ${it.precio_unitario}</span></div>`).join('')}
-      <div class="f5-resumen-item" style="padding:7px 12px"><span>Envío ${f5Courier==='motorizado'?'Motorizado':'Shalom'}</span><span style="font-weight:500;color:${costoEnvio===0?'#1D9E75':'#1A1A18'}">${costoEnvio===0?'Gratis':'S/ '+costoEnvio}</span></div>
-      <div class="f5-total-row" style="padding:10px 12px"><span>Total</span><span>S/ ${total}</span></div>
+      ${f5Courier==='motorizado'?`<div class="f5-resumen-item" style="padding:7px 12px"><span>Envío Motorizado</span><span style="font-weight:500;text-align:right">S/ 14 · se paga al motorizado al recibir</span></div>`:''}
+      <div class="f5-total-row" style="padding:10px 12px"><span>Total prendas</span><span>S/ ${subtotal}</span></div>
     </div>`;
 
   const nombre = document.getElementById('f5-nombre').value;
