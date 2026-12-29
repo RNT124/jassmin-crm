@@ -302,6 +302,17 @@ td.empty-state{padding:20px;text-align:center}
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;align-items:center;justify-content:center}
 .modal-overlay.open{display:flex}
 #db-metrics .metric-val{font-size:22px;white-space:nowrap}
+.dbx-chart{background:radial-gradient(120% 140% at 0% 0%,#1B2142 0%,#0E1224 55%,#0A0D1A 100%);border:1px solid rgba(124,92,255,.25);border-radius:16px;padding:16px 18px 10px;color:#E8ECF8;box-shadow:0 10px 30px -12px rgba(30,20,90,.45), inset 0 1px 0 rgba(255,255,255,.04)}
+.dbx-head{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:8px}
+.dbx-k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#8B93A7}
+.dbx-v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.dbx-leg{display:flex;gap:14px;font-size:11.5px;color:#AEB6CC;margin:2px 0 4px}
+.dbx-leg i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;box-shadow:0 0 6px currentColor}
+.dbx-tip{position:absolute;top:6px;width:165px;background:rgba(14,18,36,.92);border:1px solid rgba(124,92,255,.4);border-radius:10px;padding:8px 10px;font-size:11.5px;line-height:1.55;pointer-events:none;backdrop-filter:blur(6px)}
+.dbx-chip.on{background:#7C5CFF;color:#fff;border-color:#7C5CFF}
+#db-metrics .metric{transition:transform .15s}
+#db-metrics .metric:hover{transform:translateY(-2px)}
+
 .emp-toma{font-size:12.5px;padding:6px 10px;border-radius:8px;margin:-4px -4px 8px;display:flex;align-items:center;gap:6px}
 .cpce-card{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface)}
 .cpce-grid{display:grid;grid-template-columns:2fr 1fr 1fr 70px 90px;gap:6px;align-items:end}
@@ -1098,13 +1109,15 @@ body:has(.modal-overlay.open){overflow:hidden}
               <button class="btn btn-xs" data-p="mes" onclick="setDashboardPeriodo('mes')">Mes</button>
             </div>
           </div>
+          <div id="db-semanas" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px"></div>
 
           <!-- ── Nivel 1: KPIs ── -->
           <div class="metrics-grid" id="db-metrics"></div>
 
           <!-- ── Nivel 2: Tendencia ── -->
-          <div class="caption-text mb-8" style="margin-top:var(--sp-4)">Tendencia</div>
-          <div class="card card-sm mb-16">
+          <div class="caption-text mb-8" style="margin-top:var(--sp-4)">Tendencia del mes</div>
+          <div id="db-chart" class="dbx-chart mb-16"><div style="color:#8B93A7;font-size:12px;padding:30px">Cargando gráfico…</div></div>
+          <div class="card card-sm mb-16" style="display:none">
             <div class="card-title" id="db-ventas-titulo">Ventas de hoy</div>
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
               <span class="text-muted text-sm">Total</span>
@@ -4173,7 +4186,7 @@ async function loadDashboard(){
     const activos = noCancel.filter(p=>!['entregado','acumulando'].includes(p.estado));
 
     // ── Rango según período seleccionado ──
-    let rangoInicio, rangoLabel, rangoAntInicio, rangoAntFin;
+    let rangoInicio, rangoLabel, rangoAntInicio, rangoAntFin, rangoFinSel=null;
     if(periodo==='dia'){
       rangoInicio = new Date(hoy); rangoInicio.setHours(0,0,0,0);
       rangoLabel = 'hoy';
@@ -4184,25 +4197,36 @@ async function loadDashboard(){
       rangoLabel = 'esta semana';
       rangoAntInicio = new Date(rangoInicio); rangoAntInicio.setDate(rangoAntInicio.getDate()-7);
       rangoAntFin = new Date(rangoInicio);
+    } else if(/^sem[1-5]$/.test(periodo)){
+      const k=+periodo.slice(3), m0=dbMesBase(), ult=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate();
+      const d1=(k-1)*7+1, d2=Math.min(k*7,ult);
+      rangoInicio = new Date(m0.getFullYear(),m0.getMonth(),d1);
+      rangoFinSel = new Date(m0.getFullYear(),m0.getMonth(),d2+1);
+      rangoLabel = `sem ${k} (${d1}–${d2} ${MESES_CORTO[m0.getMonth()]})`;
+      rangoAntInicio = new Date(rangoInicio); rangoAntInicio.setDate(rangoAntInicio.getDate()-7);
+      rangoAntFin = new Date(rangoInicio);
     } else {
-      rangoInicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-      rangoLabel = 'este mes';
-      rangoAntInicio = new Date(hoy.getFullYear(), hoy.getMonth()-1, 1);
-      rangoAntFin = new Date(hoy.getFullYear(), hoy.getMonth()-1, hoy.getDate());
+      const m0=dbMesBase(), esActual=m0.getFullYear()===hoy.getFullYear()&&m0.getMonth()===hoy.getMonth();
+      rangoInicio = new Date(m0);
+      rangoFinSel = esActual?null:new Date(m0.getFullYear(),m0.getMonth()+1,1);
+      rangoLabel = esActual?'este mes':MESES_LARGO[m0.getMonth()]+' '+m0.getFullYear();
+      rangoAntInicio = new Date(m0.getFullYear(), m0.getMonth()-1, 1);
+      rangoAntFin = esActual ? new Date(hoy.getFullYear(), hoy.getMonth()-1, hoy.getDate()+1) : new Date(m0);
     }
-    const enRango = p => new Date(p.creado_en) >= rangoInicio;
+    const enRango = p => { const d=new Date(p.creado_en); return d >= rangoInicio && (!rangoFinSel || d < rangoFinSel); };
     const enRangoAnt = p => { const d=new Date(p.creado_en); return d>=rangoAntInicio && d<rangoAntFin; };
 
     // ── Finanzas reales (calculadas en la base: ventas, costo, compras, gastos, inventario) ──
     const rpcFin=(d,h)=>supaFetch('rpc/dashboard_finanzas','POST',JSON.stringify({p_desde:d.toISOString(),p_hasta:h.toISOString()}));
-    const [fin, finAnt] = await Promise.all([rpcFin(rangoInicio,new Date(Date.now()+60000)), rpcFin(rangoAntInicio,rangoAntFin)]);
+    const [fin, finAnt] = await Promise.all([rpcFin(rangoInicio,rangoFinSel||new Date(Date.now()+60000)), rpcFin(rangoAntInicio,rangoAntFin)]);
+    dbPintarSemanas(periodo); dbChart(periodo, rangoInicio, rangoFinSel);
     const N=x=>Number(x)||0, S=x=>'S/ '+Math.round(N(x)).toLocaleString('es-PE');
     const ventas=N(fin.ventas), costoV=N(fin.costo_vendido), compras=N(fin.compras), gastos=N(fin.gastos), cobrado=N(fin.cobrado);
     const bruta=ventas-costoV, neta=bruta-gastos, margen=ventas>0?Math.round(bruta/ventas*100):0, margenNeto=ventas>0?Math.round(neta/ventas*100):0;
     const aumInv=compras-costoV, caja=cobrado-compras-gastos;
     const ventasAnt=N(finAnt.ventas);
     const deltaPeriodo = ventasAnt>0 ? Math.round((ventas-ventasAnt)/ventasAnt*100) : (ventas>0?100:0);
-    const deltaTxt = periodo==='dia'?'vs ayer':periodo==='semana'?'vs semana pasada':'vs mes pasado';
+    const deltaTxt = periodo==='dia'?'vs ayer':(periodo==='semana'||/^sem/.test(periodo))?'vs semana anterior':'vs mes anterior';
     const ticketProm = N(fin.prendas) ? Math.round(ventas/Math.max(1,(noCancel.filter(enRango).length||1))) : 0;
     const porCobrar = activos.reduce((a,p)=>a+Math.max((p.total||0)-(p.monto_pagado||0),0),0);
     const nuevosPeriodo = pedidos.filter(enRango).length;
@@ -4672,8 +4696,89 @@ function renderConsultaVentas(){
     </tr>`).join('') : '<tr><td colspan="8" class="empty-state">Sin resultados con estos filtros</td></tr>';
 }
 
+const MESES_CORTO=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MESES_LARGO=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function dbMesBase(){ const h=new Date(); return window.dbMes ? new Date(window.dbMes) : new Date(h.getFullYear(),h.getMonth(),1); }
+function dbCambiarMes(delta){
+  const m=dbMesBase(); m.setMonth(m.getMonth()+delta);
+  const h=new Date(); if(m>new Date(h.getFullYear(),h.getMonth(),1)) return;
+  window.dbMes=m.toISOString();
+  if(['dia','semana'].includes(window.dashboardPeriodo||'dia')) window.dashboardPeriodo='mes';
+  setDashboardPeriodo(window.dashboardPeriodo);
+}
+function dbPintarSemanas(periodo){
+  const box=document.getElementById('db-semanas'); if(!box) return;
+  const m0=dbMesBase(), h=new Date(), ult=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate();
+  const esActual=m0.getFullYear()===h.getFullYear()&&m0.getMonth()===h.getMonth();
+  const nSem=Math.ceil(ult/7);
+  const chip=(id,txt,dis)=>`<button class="btn btn-xs dbx-chip${periodo===id?' on':''}" ${dis?'disabled style="opacity:.4"':''} onclick="setDashboardPeriodo('${id}')">${txt}</button>`;
+  let html=`<button class="btn btn-xs" onclick="dbCambiarMes(-1)" title="Mes anterior">◀</button><strong style="font-size:12.5px;min-width:110px;text-align:center">${MESES_LARGO[m0.getMonth()]} ${m0.getFullYear()}</strong><button class="btn btn-xs" onclick="dbCambiarMes(1)" ${esActual?'disabled style="opacity:.4"':''} title="Mes siguiente">▶</button><span style="width:6px"></span>`;
+  for(let k=1;k<=nSem;k++){ const d1=(k-1)*7+1, d2=Math.min(k*7,ult); const fut=esActual && d1>h.getDate(); html+=chip('sem'+k,`Sem ${k} <span style="opacity:.6">${d1}–${d2}</span>`,fut); }
+  box.innerHTML=html;
+}
+async function dbChart(periodo, selIni, selFin){
+  const box=document.getElementById('db-chart'); if(!box) return;
+  const m0=dbMesBase(), ult=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate();
+  const f=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  let serie;
+  try{ serie=await supaFetch('rpc/dashboard_serie','POST',JSON.stringify({p_desde:f(m0),p_hasta:f(new Date(m0.getFullYear(),m0.getMonth(),ult))}))||[]; }
+  catch(e){ box.innerHTML='<div style="color:#8B93A7;font-size:12px;padding:30px">No se pudo cargar el gráfico</div>'; return; }
+  const h=new Date(), esActual=m0.getFullYear()===h.getFullYear()&&m0.getMonth()===h.getMonth();
+  const hasta = esActual ? h.getDate() : ult;
+  const pts=serie.slice(0,hasta).map((x,i)=>({d:i+1,v:+x.ventas||0,g:(+x.ventas||0)-(+x.costo||0),c:+x.compras||0,p:+x.prendas||0}));
+  window.dbSerie=pts;
+  const W=900,H=260,L=46,R=14,T=18,B=30, iw=W-L-R, ih=H-T-B;
+  const max=Math.max(100,...pts.map(p=>Math.max(p.v,p.c)))*1.12;
+  const X=d=>L+(d-1)/(Math.max(ult-1,1))*iw, Y=v=>T+ih-(v/max)*ih;
+  const path=(k)=>{ if(!pts.length) return ''; let dd=`M${X(pts[0].d)},${Y(pts[0][k])}`; for(let i=1;i<pts.length;i++){ const a=pts[i-1],b=pts[i],cx=(X(a.d)+X(b.d))/2; dd+=` C${cx},${Y(a[k])} ${cx},${Y(b[k])} ${X(b.d)},${Y(b[k])}`; } return dd; };
+  const area=(k)=>pts.length?path(k)+` L${X(pts[pts.length-1].d)},${T+ih} L${X(pts[0].d)},${T+ih} Z`:'';
+  // banda de la semana elegida
+  let banda='';
+  if(/^sem/.test(periodo) && selIni){ const d1=selIni.getDate(), d2=selFin?new Date(selFin-1).getDate():ult; banda=`<rect x="${X(d1)-6}" y="${T}" width="${X(d2)-X(d1)+12}" height="${ih}" rx="8" fill="rgba(124,92,255,.12)" stroke="rgba(124,92,255,.35)"/>`; }
+  const grid=[0,.25,.5,.75,1].map(t=>{ const v=max*t, y=Y(v); return `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="10" fill="#6B7390">${v>=1000?(v/1000).toFixed(v>=10000?0:1)+'k':Math.round(v)}</text>`; }).join('');
+  const xl=[1,5,10,15,20,25,ult].filter((v,i,a)=>a.indexOf(v)===i).map(d=>`<text x="${X(d)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#6B7390">${d}</text>`).join('');
+  const tot=pts.reduce((a,p)=>({v:a.v+p.v,g:a.g+p.g,c:a.c+p.c}),{v:0,g:0,c:0});
+  const best=pts.reduce((a,p)=>p.v>a.v?p:a,{v:0,d:0});
+  const diasCon=pts.filter(p=>p.v>0).length||1;
+  const Sx=v=>'S/ '+Math.round(v).toLocaleString('es-PE');
+  const lin=(k,col,id)=>`<defs><linearGradient id="g-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area(k)}" fill="url(#g-${id})"/><path d="${path(k)}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" filter="url(#glow)"/>`;
+  box.innerHTML=`
+    <div class="dbx-head">
+      <div><div class="dbx-k">Total ${MESES_LARGO[m0.getMonth()].toLowerCase()}</div><div class="dbx-v">${Sx(tot.v)}</div></div>
+      <div><div class="dbx-k">Ganancia bruta</div><div class="dbx-v" style="color:#4BE3A8">${Sx(tot.g)}</div></div>
+      <div><div class="dbx-k">Compras</div><div class="dbx-v" style="color:#FFB454">${Sx(tot.c)}</div></div>
+      <div><div class="dbx-k">Mejor día</div><div class="dbx-v">${best.d?best.d+' '+MESES_CORTO[m0.getMonth()]+' · '+Sx(best.v):'—'}</div></div>
+      <div><div class="dbx-k">Promedio por día con ventas</div><div class="dbx-v">${Sx(tot.v/diasCon)}</div></div>
+    </div>
+    <div class="dbx-leg"><span><i style="background:#4BE3A8"></i>Ventas</span><span><i style="background:#5B9DFF"></i>Ganancia bruta</span><span><i style="background:#FFB454"></i>Compras</span></div>
+    <div style="position:relative">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" onmousemove="dbChartHover(event,this)" ontouchmove="dbChartHover(event.touches[0],this)" onmouseleave="dbChartHover(null,this)">
+        <defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+        ${grid}${banda}${lin('c','#FFB454','c')}${lin('g','#5B9DFF','g')}${lin('v','#4BE3A8','v')}${xl}
+        <g id="dbx-cursor" style="display:none"><line y1="${T}" y2="${T+ih}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>
+          <circle r="4.5" fill="#4BE3A8" class="cv"/><circle r="4.5" fill="#5B9DFF" class="cg"/><circle r="4.5" fill="#FFB454" class="cc"/></g>
+      </svg>
+      <div id="dbx-tip" class="dbx-tip" style="display:none"></div>
+    </div>`;
+  window.dbChartGeo={W,L,iw,ult,X,Y,m:m0.getMonth()};
+}
+function dbChartHover(ev, svg){
+  const cur=svg.querySelector('#dbx-cursor'), tip=document.getElementById('dbx-tip'), geo=window.dbChartGeo, pts=window.dbSerie||[];
+  if(!ev||!geo||!pts.length){ if(cur) cur.style.display='none'; if(tip) tip.style.display='none'; return; }
+  const r=svg.getBoundingClientRect(), x=(ev.clientX-r.left)/r.width*geo.W;
+  let d=Math.round((x-geo.L)/geo.iw*(geo.ult-1))+1; d=Math.max(1,Math.min(pts.length,d));
+  const p=pts[d-1], px=geo.X(p.d);
+  cur.style.display='block'; cur.querySelector('line').setAttribute('x1',px); cur.querySelector('line').setAttribute('x2',px);
+  [['cv','v'],['cg','g'],['cc','c']].forEach(([c,k])=>{ const e=cur.querySelector('.'+c); e.setAttribute('cx',px); e.setAttribute('cy',geo.Y(p[k])); });
+  const Sx=v=>'S/ '+Math.round(v).toLocaleString('es-PE');
+  tip.innerHTML=`<b>${p.d} ${MESES_CORTO[geo.m]}</b><br><span style="color:#4BE3A8">●</span> Ventas ${Sx(p.v)} · ${p.p} prendas<br><span style="color:#5B9DFF">●</span> Ganancia ${Sx(p.g)}<br><span style="color:#FFB454">●</span> Compras ${Sx(p.c)}`;
+  tip.style.display='block';
+  const left=px/geo.W*r.width; tip.style.left=Math.min(Math.max(left-80,0),r.width-170)+'px';
+}
 function setDashboardPeriodo(p){
   window.dashboardPeriodo = p;
+  if(p==='dia'||p==='semana') window.dbMes=null;
   document.querySelectorAll('#db-periodo-toggle .btn').forEach(b=>{
     const activo = b.dataset.p===p;
     b.style.background = activo ? 'var(--pink)' : '';
