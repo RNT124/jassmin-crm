@@ -363,6 +363,15 @@ body:has(.modal-overlay.open){overflow:hidden}
 
 /* TRACKING PAGE */
 .trk-wrap{min-height:100vh;background:var(--bg);padding:16px}
+.trk-hero{max-width:420px;margin:0 auto 14px;background:linear-gradient(135deg,#72243E 0%,#B3184A 60%,#E0507E 100%);color:#fff;border-radius:18px;padding:18px 18px 14px;text-align:center;box-shadow:0 10px 24px -12px rgba(114,36,62,.6)}
+.trk-prog{height:6px;background:rgba(255,255,255,.25);border-radius:4px;margin-top:12px;overflow:hidden}
+#trk-prog-bar{height:100%;width:0;background:#fff;border-radius:4px;transition:width .9s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 10px rgba(255,255,255,.8)}
+.trk-bol{margin:12px 16px 0;padding:14px;border-radius:14px;background:linear-gradient(180deg,#FFF6F9,#FFFFFF);border:1px solid #F2C9D6;box-shadow:0 6px 16px -10px rgba(179,24,74,.35)}
+.trk-bol-wait{display:flex;gap:10px;align-items:flex-start;background:#F7F5F0;border-color:#ECE8DF;box-shadow:none}
+.trk-bol-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #F0D6DF;font-size:12.5px}
+.trk-copy{font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid #E7B9C8;background:#fff;color:#B3184A;cursor:pointer}
+.trk-btn{flex:1;text-align:center;padding:10px;border-radius:10px;background:#B3184A;color:#fff;text-decoration:none;font-weight:600;font-size:13px}
+.trk-btn-2{background:#fff;color:#B3184A;border:1.5px solid #E7B9C8}
 .trk-card{max-width:420px;margin:0 auto;background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
 .trk-header{padding:16px;border-bottom:0.5px solid var(--border);text-align:center}
 
@@ -872,6 +881,11 @@ body:has(.modal-overlay.open){overflow:hidden}
           <div class="f5-success-icon">✅</div>
           <div style="font-size:18px;font-weight:700;color:#1A1A18;margin-bottom:6px">¡Datos guardados!</div>
           <div id="rg-confirm-msg" style="font-size:12.5px;color:#5F5E5A;margin-bottom:16px;line-height:1.6">Ya puedes comprar en nuestros lives sin preocuparte por llenar tu dirección cada vez.</div>
+          <div id="rg-seg-card" style="background:linear-gradient(135deg,#72243E,#B3184A);color:#fff;border-radius:12px;padding:14px;text-align:left;margin-bottom:12px">
+            <div style="font-weight:800;font-size:13.5px">📦 Guarda tu link de seguimiento</div>
+            <div style="font-size:12px;opacity:.9;margin:4px 0 10px;line-height:1.5">Aquí verás el estado de tu pedido y tu <strong>boleta Shalom</strong> apenas salga. No necesitas pedirla.</div>
+            <div style="display:flex;gap:6px"><input id="rg-seg-link" readonly style="flex:1;min-width:0;border:none;border-radius:8px;padding:8px;font-size:12px;color:#72243E" value="https://jassmin.live/?seguimiento"><button type="button" onclick="(function(b){const i=document.getElementById('rg-seg-link');try{navigator.clipboard.writeText(i.value)}catch(e){i.select();document.execCommand('copy')}b.textContent='✓';setTimeout(()=>b.textContent='Copiar',1400)})(this)" style="border:none;border-radius:8px;padding:0 12px;background:#fff;color:#B3184A;font-weight:700;font-size:12px">Copiar</button></div>
+          </div>
           <div style="background:#F1EFE8;border-radius:10px;padding:14px;text-align:left;margin-bottom:16px">
             <div style="font-size:11px;color:#9C9A92;margin-bottom:6px">TUS DATOS</div>
             <div id="rg-confirm-detalle" style="font-size:12.5px;color:#1A1A18;line-height:1.8"></div>
@@ -1804,9 +1818,11 @@ body:has(.modal-overlay.open){overflow:hidden}
 <!-- ═══════════════ TRACKING PUBLIC PAGE ═══ -->
 <div id="tracking-page" style="display:none">
   <div class="trk-wrap">
-    <div style="text-align:center;margin-bottom:16px">
-      <div style="font-size:20px;font-weight:700;letter-spacing:.14em;color:var(--text)">JASSMIN</div>
-      <div style="font-size:10px;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;margin-top:2px">Seguimiento de pedido</div>
+    <div class="trk-hero">
+      <div style="font-size:22px;font-weight:800;letter-spacing:.18em">JASSMIN</div>
+      <div style="font-size:10.5px;opacity:.85;letter-spacing:.12em;text-transform:uppercase;margin-top:3px">Seguimiento de pedido</div>
+      <div class="trk-prog"><div id="trk-prog-bar"></div></div>
+      <div id="trk-prog-txt" style="font-size:11.5px;opacity:.9;margin-top:6px"></div>
     </div>
     <div class="trk-card">
       <div style="padding:14px 16px;border-bottom:0.5px solid var(--border)">
@@ -1816,6 +1832,7 @@ body:has(.modal-overlay.open){overflow:hidden}
       </div>
       <div id="trk-banner" style="margin:12px 16px 0;border-radius:var(--radius);padding:10px 14px;display:flex;align-items:center;gap:10px"></div>
       <div id="trk-envio-nota" style="display:none;margin:10px 16px 0;background:#FFF3E0;border-radius:var(--radius);padding:10px 14px;font-size:12px;color:#7A4A00"></div>
+      <div id="trk-boleta" style="display:none"></div>
       <div style="padding:14px 16px">
         <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:12px">Estado del pedido</div>
         <div id="trk-timeline"></div>
@@ -8572,6 +8589,39 @@ function hideAllRootPages(){
 
 // ── FORMULARIO Y SEGUIMIENTO — ver funciones showTracking/showFormEnvio/renderTrackingPage arriba ──
 
+
+// ───────── Boleta Shalom dentro del link de seguimiento ─────────
+function trkCopiar(txt,btn){ try{ navigator.clipboard.writeText(txt); const o=btn.textContent; btn.textContent='✓ Copiado'; setTimeout(()=>btn.textContent=o,1400); }catch(e){} }
+function trkRenderBoleta(ped){
+  const box=document.getElementById('trk-boleta'); if(!box) return;
+  const cl=ped.clientes||{};
+  const esSh=(ped.tipo_envio||cl.tipo_envio_preferido||'').toLowerCase().startsWith('shalom');
+  const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const agencia=cl.shalom_agencia || String(cl.direccion||'').split('—')[0].trim();
+  if(!esSh){ box.style.display='none'; return; }
+  if(!ped.shalom_orden){
+    if(['cancelado','entregado'].includes(ped.estado)){ box.style.display='none'; return; }
+    box.style.display='block';
+    box.innerHTML=`<div class="trk-bol trk-bol-wait"><div style="font-size:22px">🧾</div><div><div style="font-weight:700;font-size:13px">Tu boleta Shalom aparecerá aquí</div><div style="font-size:12px;opacity:.8;margin-top:2px">Cuando tu pedido salga, aquí verás tu boleta, tu N.º de orden y tu clave para recoger. No necesitas pedirla 💛</div></div></div>`;
+    return;
+  }
+  const fecha=ped.shalom_emision?new Date(ped.shalom_emision).toLocaleString('es-PE',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}):'';
+  const fila=(lbl,val,copiable,grande)=>`<div class="trk-bol-row"><span>${lbl}</span><span style="display:flex;align-items:center;gap:6px"><strong style="${grande?'font-size:18px;letter-spacing:.12em;color:#B3184A':''}">${esc(val)}</strong>${copiable?`<button class="trk-copy" onclick="trkCopiar('${esc(val)}',this)">Copiar</button>`:''}</span></div>`;
+  box.style.display='block';
+  box.innerHTML=`<div class="trk-bol">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span style="font-size:20px">📦</span><div><div style="font-weight:800;font-size:14px">Tu boleta Shalom ya está lista</div>${fecha?`<div style="font-size:11px;opacity:.7">Emitida ${esc(fecha)}</div>`:''}</div></div>
+    ${ped.shalom_foto?`<a href="${esc(ped.shalom_foto)}" target="_blank"><img src="${esc(ped.shalom_foto)}" alt="Boleta Shalom" style="width:100%;border-radius:12px;border:1px solid rgba(0,0,0,.08);display:block;margin-bottom:10px"></a>`:''}
+    ${fila('N.º de orden',ped.shalom_orden,true)}
+    ${ped.shalom_clave?fila('Código',ped.shalom_clave,true):''}
+    ${fila('Clave para recoger','1705',true,true)}
+    ${agencia?fila('Agencia de destino',agencia,false):''}
+    <div style="font-size:11.5px;opacity:.8;margin:8px 0 10px;line-height:1.5">Para recoger lleva tu <strong>DNI</strong> y di tu <strong>N.º de orden</strong> y la <strong>clave 1705</strong>.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${ped.shalom_foto?`<a class="trk-btn" href="${esc(ped.shalom_foto)}" target="_blank" download>⬇ Descargar boleta</a>`:''}
+      ${agencia?`<a class="trk-btn trk-btn-2" href="https://www.google.com/maps/search/${encodeURIComponent('Shalom '+agencia)}" target="_blank">📍 Ver agencia</a>`:''}
+    </div>
+  </div>`;
+}
 function renderTrackingPage(ped){
   hideAllRootPages();
   document.getElementById('tracking-page').style.display='block';
@@ -8587,12 +8637,13 @@ function renderTrackingPage(ped){
     pre_despachado:{bg:'#E1F5EE',c:'#085041',lbl:'Pedido listo para salir',sub:'Ya está en la lista de despacho de hoy'},
     acumulando:{bg:'#F1EFE8',c:'#2C2C2A',lbl:'Acumulando tus prendas',sub:'Cuando quieras que te lo enviemos, solicítalo desde tu link'},
     listo_envio:{bg:'#FAEEDA',c:'#633806',lbl:'Pendiente de pago',sub:`Yape o Plin al 921 328 731 · Total S/${ped.total}`},
-    en_camino:{bg:'#F1EFE8',c:'#2C2C2A',lbl:'Tu pedido va en camino',sub:`Código: ${ped.courier_codigo||'—'} · ${ped.distrito||''}`},
+    en_camino:{bg:'#F1EFE8',c:'#2C2C2A',lbl:'Tu pedido va en camino',sub:(ped.tipo_envio||'').startsWith('shalom')?'Ya salió por Shalom hacia tu agencia de destino':(ped.courier_codigo?`Código: ${ped.courier_codigo} · `:'')+'El motorizado te contactará al llegar'},
     entregado:{bg:'#EAF3DE',c:'#27500A',lbl:'¡Pedido entregado!',sub:'Gracias por tu compra en Jassmin 🌸'}
   };
   const b=banners[ped.estado]||banners.pago_pendiente;
   document.getElementById('trk-banner').style.cssText=`background:${b.bg};color:${b.c};border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:3px;margin:12px 16px 0`;
-  document.getElementById('trk-banner').innerHTML=`<div style="font-weight:600;font-size:13px">${b.lbl}</div><div style="font-size:12px;opacity:.85">${b.sub}</div>`+(ped.shalom_orden?`<div style="font-size:12px;margin-top:4px">N.º de orden <strong>${ped.shalom_orden}</strong> · Código <strong>${ped.shalom_clave||'—'}</strong> · Clave para recoger <strong>1705</strong> · <a href="${BR_URL_BASE}?envio=${ped.id}" style="color:inherit;font-weight:600">Ver mi boleta</a></div>`:'');
+  document.getElementById('trk-banner').innerHTML=`<div style="font-weight:600;font-size:13px">${b.lbl}</div><div style="font-size:12px;opacity:.85">${b.sub}</div>`;
+  trkRenderBoleta(ped);
 
   // Aviso aparte (no forma parte del saldo interno del sistema) — el motorizado cobra el envío en la puerta
   const notaEnvio = document.getElementById('trk-envio-nota');
@@ -8613,6 +8664,9 @@ function renderTrackingPage(ped){
     {key:'entregado',lbl:'Entregado'}
   ];
   const curIdx=ORDEN.indexOf(ped.estado);
+  { const pct=ped.estado==='entregado'?100:ped.estado==='en_camino'?80:['empaquetado','pre_despachado'].includes(ped.estado)?60:ped.estado==='pago_completo'?40:20;
+    const pb=document.getElementById('trk-prog-bar'); if(pb) setTimeout(()=>pb.style.width=pct+'%',60);
+    const pt=document.getElementById('trk-prog-txt'); if(pt) pt.textContent=b.lbl; }
   document.getElementById('trk-timeline').innerHTML=steps.map((s,i)=>{
     const done=curIdx>=ORDEN.indexOf(s.key);
     const isLast=i===steps.length-1;
@@ -8629,7 +8683,7 @@ function renderTrackingPage(ped){
   }).join('');
   const items = ped.carrito_items||[];
   document.getElementById('trk-items').innerHTML=
-    items.map(it=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:0.5px solid var(--border);font-size:12.5px"><span>${it.prendas?.nombre||'Prenda'} <span style="color:var(--text3)">T-${it.talla}</span></span><span style="font-weight:500">S/${it.precio_unitario}</span></div>`).join('')+
+    items.map(it=>{ const t=it.talla&&!/^(ESTÁNDAR|STANDAR|ESTANDAR)$/i.test(it.talla)?' · T-'+it.talla:''; return `<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:0.5px solid var(--border);font-size:12.5px"><span>${it.prendas?.nombre||'Prenda'} <span style="color:var(--text3)">${(it.color||'').toString().toLowerCase()}${t}</span></span><span style="font-weight:500;white-space:nowrap">S/${it.precio_unitario}</span></div>`; }).join('')+
     (esMotorizado ? `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text2);padding:6px 0;border-bottom:0.5px solid var(--border)"><span>Envío Motorizado</span><span style="text-align:right">S/${costoMoto} · ${ped.envio_pagado?'pagado':'se paga al motorizado al recibir'}</span></div>` : '')+
     `<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:600;font-size:14px"><span>Total prendas</span><span>S/${ped.total}</span></div>`;
 }
@@ -9294,7 +9348,7 @@ async function sgBuscar(){
     if(!clientesRows.length){
       errEl.textContent='No encontramos ningún pedido con este número.'; errEl.style.display='block'; return;
     }
-    const peds = await dbGet(`pedidos?cliente_id=eq.${clientesRows[0].id}&order=creado_en.desc&limit=1&select=numero`);
+    const peds = await dbGet(`pedidos?cliente_id=eq.${clientesRows[0].id}&estado=neq.cancelado&order=creado_en.desc&limit=1&select=numero`);
     if(!peds.length){
       errEl.textContent='Aún no tienes ningún pedido registrado.'; errEl.style.display='block'; return;
     }
@@ -9390,7 +9444,7 @@ function rgAbrirWhatsApp(tipo){
   const accionTxt = tipo==='urgente'
     ? 'Acabo de solicitar que mi pedido salga LO ANTES POSIBLE 🚀'
     : 'Prefiero seguir ACUMULANDO prendas por ahora 🛍️';
-  const msg = `Hola! Soy ${c.nombre||''} (WA: ${c.telefono||''}).\n${accionTxt}\n\nMis datos de envío:\n${envioTxt}`;
+  const msg = `Hola! Soy ${c.nombre||''} (WA: ${c.telefono||''}).\n${accionTxt}\n\nMis datos de envío:\n${envioTxt}\n\n📦 Mi seguimiento (estado y boleta): https://jassmin.live/?seguimiento=${String(c.telefono||'').replace(/\D/g,'')}`;
   const url = `https://wa.me/51961724293?text=${encodeURIComponent(msg)}`;
   setTimeout(()=>{ window.location.href = url; }, 900);
 }
@@ -9488,6 +9542,7 @@ async function rgGuardar(decision){
   if(rgModoBrasil){ try { await rgBrVincular(); } catch(e){ errEl.textContent='Error vinculando tu pedido: '+e.message; errEl.style.display='block'; return; } }
   document.getElementById('rg-form-wrap').style.display='none';
   document.getElementById('rg-confirm-wrap').style.display='block';
+  { const li=document.getElementById('rg-seg-link'), tl=String((rgClienteActual&&rgClienteActual.telefono)||'').replace(/\D/g,''); if(li) li.value='https://jassmin.live/?seguimiento'+(tl?'='+tl:''); const sc=document.getElementById('rg-seg-card'); if(sc) sc.style.display=(typeof rgModoBrasil!=='undefined'&&rgModoBrasil)?'none':'block'; }
   document.getElementById('rg-confirm-detalle').innerHTML = rgCourier==='shalom'
     ? `<strong>${nombre}</strong><br>Shalom: ${dir}<br>${distrito}<br><span style="color:var(--text3)">WA: ${tel}</span>`
     : `<strong>${nombre}</strong><br>${dir}${ref?', '+ref:''}<br>${distrito} · Envío S/${costoEnv}<br><span style="color:var(--text3)">WA: ${tel}</span>`;
@@ -10831,6 +10886,7 @@ async function rgBrConfirmar(){
   const c = rgBrCli;
   document.getElementById('rg-br-ok-wrap').style.display='none';
   document.getElementById('rg-confirm-wrap').style.display='block';
+  { const li=document.getElementById('rg-seg-link'), tl=String((rgClienteActual&&rgClienteActual.telefono)||'').replace(/\D/g,''); if(li) li.value='https://jassmin.live/?seguimiento'+(tl?'='+tl:''); const sc=document.getElementById('rg-seg-card'); if(sc) sc.style.display=(typeof rgModoBrasil!=='undefined'&&rgModoBrasil)?'none':'block'; }
   const esShalom = (c.tipo_envio_preferido||'').startsWith('shalom');
   document.getElementById('rg-confirm-detalle').innerHTML = `<strong>${rgBrEsc(c.nombre||'')}</strong><br>${esShalom?'Shalom: ':''}${rgBrEsc(c.direccion||'')}<br>${rgBrEsc(c.distrito||'')}<br><span style="color:var(--text3)">WA: ${rgBrEsc(c.telefono||'')}</span>`;
   rgBrPostGuardar();
@@ -12671,7 +12727,7 @@ async function showEnvio(id){
   const aduQ=params.get('aduana');
   if(trk){ showTracking(trk); }
   else if(reg!==null){ showRegistro(); }
-  else if(seg!==null){ showSeguimiento(); }
+  else if(seg!==null){ showSeguimiento(); const t=String(seg).replace(/\D/g,''); if(t.length>=9){ document.getElementById('sg-tel').value=t.slice(-9); sgBuscar(); } }
   else if(dat!==null){ showDatosBrasil(); const pd=params.get('ped'); if(pd) rgBrAbrirPedido(pd); }
   else if(pedQ){ showPedidoEmpaque(pedQ); }
   else if(envQ){ showEnvio(envQ); }
