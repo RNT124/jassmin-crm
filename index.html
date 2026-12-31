@@ -573,7 +573,7 @@ body:has(.modal-overlay.open){overflow:hidden}
         <label class="f5-label">Nombre completo *</label>
         <input class="f5-input" id="f5-nombre" placeholder="Nombre y apellido completo">
         <label class="f5-label">Número WhatsApp *</label>
-        <input class="f5-input" id="f5-tel" placeholder="987 654 321" type="tel" maxlength="12">
+        <input class="f5-input" id="f5-tel" placeholder="987 654 321" type="tel" maxlength="12" name="whatsapp" autocomplete="tel-national" inputmode="tel" data-lpignore="true">
         <div style="font-size:11px;color:#9C9A92;margin-top:-8px;margin-bottom:12px">⚠️ Coloca el número con el que compraste. Si colocas otro número <strong>tu pedido no se programará</strong>.</div>
         <label class="f5-label">DNI *</label>
         <input class="f5-input" id="f5-dni" placeholder="12345678" type="text" maxlength="8">
@@ -789,7 +789,7 @@ body:has(.modal-overlay.open){overflow:hidden}
           <div class="f5-title" id="rg-buscar-title">Tus datos de envío 🌸</div>
           <div class="f5-desc" id="rg-buscar-desc">Ingresa tu número para ver si ya estás registrada, o crear tus datos por primera vez.</div>
           <label class="f5-label" id="rg-buscar-label">Tu número WhatsApp *</label>
-          <input class="f5-input" id="rg-buscar-tel" placeholder="987 654 321" type="tel" maxlength="12">
+          <input class="f5-input" id="rg-buscar-tel" placeholder="987 654 321" type="tel" maxlength="12" name="whatsapp" autocomplete="tel-national" inputmode="tel" data-lpignore="true">
           <div class="f5-error" id="rg-buscar-error"></div>
           <button class="f5-btn-full" onclick="rgBuscar()">Continuar →</button>
         </div>
@@ -823,7 +823,7 @@ body:has(.modal-overlay.open){overflow:hidden}
           <label class="f5-label">Nombre completo *</label>
           <input class="f5-input" id="rg-nombre" placeholder="Nombre y apellido">
           <label class="f5-label">Tu número WhatsApp *</label>
-          <input class="f5-input" id="rg-tel" placeholder="987 654 321" type="tel" maxlength="12" readonly style="background:#F1EFE8">
+          <input class="f5-input" id="rg-tel" placeholder="987 654 321" type="tel" maxlength="12" name="whatsapp" autocomplete="tel-national" inputmode="tel" data-lpignore="true" readonly style="background:#F1EFE8">
           <div style="font-size:11px;color:#9C9A92;margin-top:-8px;margin-bottom:12px">Con este número te identificamos en cada pedido</div>
           <label class="f5-label">DNI *</label>
           <input class="f5-input" id="rg-dni" placeholder="12345678" maxlength="8">
@@ -943,7 +943,7 @@ body:has(.modal-overlay.open){overflow:hidden}
           <div class="f5-title">¿Cómo va tu pedido? 📦</div>
           <div class="f5-desc">Ingresa tu número de WhatsApp y te mostramos el estado de tu envío más reciente.</div>
           <label class="f5-label">Tu número WhatsApp *</label>
-          <input class="f5-input" id="sg-tel" placeholder="987 654 321" type="tel" maxlength="12">
+          <input class="f5-input" id="sg-tel" placeholder="987 654 321" type="tel" maxlength="12" name="whatsapp" autocomplete="tel-national" inputmode="tel" data-lpignore="true">
           <div class="f5-error" id="sg-error"></div>
           <button class="f5-btn-full" onclick="sgBuscar()">Ver estado de mi pedido →</button>
         </div>
